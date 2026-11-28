@@ -39,6 +39,9 @@ if(MSVC)
     # Volition code relies on char being signed and on MSVC's x86 struct packing; keep the defaults.
 endif()
 
+# The NVIDIA SDKs (DLSS, Streamline, PhysX), kept outside the project folder (cmake/openrfg_sdks.cmake).
+include(cmake/openrfg_sdks.cmake)
+
 add_subdirectory(external)
 add_subdirectory(src)
 # OpenRFG (VOM): the selectable rendering and physics backends (src/backends/backends.h).
