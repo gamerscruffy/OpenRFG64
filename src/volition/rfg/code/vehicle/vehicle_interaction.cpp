@@ -3839,10 +3839,12 @@ static bool vi_get_exit_teleport_point(vi_human_manager* hm, vehicle* vp)
     if (human_find_place_to_stand(place, hp, 3.0f, &seek) || human_find_place_to_stand(place, hp, 10.0f, &seek)) {
         // Original bug (fixed below): turned to the new place only when it was within 0.1 of the human (a near zero
         // direction), not when it was far.
-        // Deviation (OpenRFG): turn only when the place is more than 0.1 away.
+        // Deviation (OpenRFG): turn only when the place is more than 0.1 away, and only around the vertical (no pitch).
         if (!vec_equal_fast(place, hp->pos, 0.1f)) {
-            const vector to_place(place.x - hp->pos.x, place.y - hp->pos.y, place.z - hp->pos.z);
-            hp->orient.make(to_place);
+            const vector to_place(place.x - hp->pos.x, 0.0f, place.z - hp->pos.z);
+            if (to_place.x * to_place.x + to_place.z * to_place.z > 0.0001f) {
+                hp->orient.make(to_place);
+            }
         }
         hp->pos = place;
         return true;

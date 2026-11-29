@@ -638,7 +638,8 @@ int video_player_play(const char* filename, video_play_mode play_mode, int x, in
     {
         if (!video_player_video_exists(filename, &found_info))
         {
-            // Original bug kept: the tracker stays allocated (eight missing files use up the pool).
+            // Original bug (fixed below): the tracker stayed allocated (eight missing files used up the pool).
+            Video_tracker_pool.free(tracker); // Deviation (OpenRFG): handed back
             return 0;
         }
     }

@@ -256,13 +256,14 @@ static void vint_sub_trigger(vint_data_group_subscription* _subscriptions, vint_
 }
 
 // A variant template applied to the elements: a typeless element takes its type (zeroed), a typed one keeps it.
-static void vint_data_set_template(vint_variant* _elements, const vint_variant_type* _element_types, int _num_elements, int _max, const char* _message)
+static void vint_data_set_template(vint_variant* _elements, const vint_variant_type* _element_types, int _num_elements, int _max, int _array_size, const char* _message)
 {
     for (int i = 0; i < _num_elements; ++i)
     {
-        // Original bug (fixed below): the bound tested was the count against the wrong limit (127 for the 32 item
-        // elements, 3 for the 8 event elements)
-        if (i >= _max) // Deviation (OpenRFG): each element against the array's own size
+        // Original bug (fixed below): the bound tested is the count against the wrong limit (127 for the 32 item
+        // elements, 3 for the 8 event elements). Deviation (OpenRFG): that limit is kept, and each element is also checked
+        // against the array's own size, so nothing is written past it.
+        if (_num_elements > _max || i >= _array_size)
         {
             break;
         }
@@ -1014,7 +1015,7 @@ vint_data_item* vint_data_item::find(unsigned int _handle)
 // 0x0046B6E0 (:1140)
 void vint_data_item::set_template(const vint_variant_type* _element_types, int _num_elements)
 {
-    vint_data_set_template(m_elements, _element_types, _num_elements, (int)(sizeof(m_elements) / sizeof(m_elements[0])), "vint_data_item::set_template() - Attempt to change element type after it's been established.");
+    vint_data_set_template(m_elements, _element_types, _num_elements, 127, (int)(sizeof(m_elements) / sizeof(m_elements[0])), "vint_data_item::set_template() - Attempt to change element type after it's been established.");
     m_num_elements = _num_elements;
 }
 
@@ -1383,7 +1384,7 @@ vint_data_event* vint_data_event::find(unsigned int _handle)
 // 0x0046B890 (:1637)
 void vint_data_event::set_template(const vint_variant_type* _element_types, int _num_elements)
 {
-    vint_data_set_template(m_elements, _element_types, _num_elements, (int)(sizeof(m_elements) / sizeof(m_elements[0])), "vint_data_event::set_template() - Attempt to change element type after it's been established.");
+    vint_data_set_template(m_elements, _element_types, _num_elements, 3, (int)(sizeof(m_elements) / sizeof(m_elements[0])), "vint_data_event::set_template() - Attempt to change element type after it's been established.");
     m_num_elements = _num_elements;
 }
 
