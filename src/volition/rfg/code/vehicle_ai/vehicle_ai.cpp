@@ -24,6 +24,7 @@
 #include "volition/rfg/code/objects/humans/human.h"
 #include "volition/rfg/code/objects/object_debris.h"
 #include "volition/rfg/code/objects/object_path_road.h"
+#include "volition/rfg/code/multi/multi_core/include/multi.h"
 #include "volition/rfg/code/objects/object.h"
 #include "volition/rfg/code/pathfinding/bb_pathfinding.h"
 #include "volition/rfg/code/traffic/traffic.h"
@@ -2293,6 +2294,44 @@ bool maybe_exit_on_extended_stuck(vehicle* vp)
     return true;
 }
 
+// OpenRFG (single player only): rfg.exe backs a stuck vehicle out with the wheels straight, so it often drives back
+// into the same obstacle. Here the wheels are turned so the nose swings toward the point the driver was steering for
+// (steer_info.goal_pos): positive steering turns toward the right (rvec) going forward and the other way in reverse, as
+// vehicle_ai_steer_toward_goal. With the goal straight ahead or behind (or none), the side alternates every 3 s of
+// being stuck, starting from the handle's parity. Tanks keep the straight backing (their steering turns them in place).
+static float unstuck_steering(const vehicle* vp)
+{
+    if (Multiplayer || vehicle_is_tank(vp))
+    {
+        return 0.0f;
+    }
+    const vehicle_ai& vai = vp->vai;
+    const vector to_goal(vai.steer_info.goal_pos.x - vp->pos.x, 0.0f, vai.steer_info.goal_pos.z - vp->pos.z);
+    const float goal_dist = to_goal.mag();
+    float side = 0.0f;
+    if (goal_dist > 1.0f) // NaN fails, and an infinite one gives side 0
+    {
+        vector right(vp->orient.rvec.x, 0.0f, vp->orient.rvec.z);
+        right.normalize_safe();
+        side = (right.x * to_goal.x + right.z * to_goal.z) / goal_dist;
+    }
+    float sign;
+    if (fabsf(side) >= 0.15f)
+    {
+        sign = side < 0.0f ? -1.0f : 1.0f;
+    }
+    else
+    {
+        unsigned int parity = vp->get_handle() & 1;
+        if (vai.stuck.extended_stuck_time.valid())
+        {
+            parity ^= (unsigned int)(vai.stuck.extended_stuck_time.time_since() / 3000) & 1u;
+        }
+        sign = parity != 0 ? 1.0f : -1.0f;
+    }
+    return vai.vai_flags.m_unstick_reverse ? -sign : sign;
+}
+
 // 0x00BCDEF0 (:5496): only a ground vehicle, and only when it is streamed in.
 bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
 {
@@ -2369,7 +2408,7 @@ bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
             {
                 automobile_set_brake_pedal_input(vai.vehicle_handle, 0.0f);
                 automobile_set_forward_or_reverse_accelerator(vai.vehicle_handle, vai.vai_flags.m_unstick_reverse ? -1.0f : 1.0f);
-                automobile_set_steering(vai.vehicle_handle, 0.0f);
+                automobile_set_steering(vai.vehicle_handle, unstuck_steering(vp));
                 vai.vai_flags.u_turn_active = 0;
                 return true;
             }

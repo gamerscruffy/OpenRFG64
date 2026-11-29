@@ -1258,6 +1258,69 @@ void ai_perception::register_ally_in_line_of_fire()
     ally_in_line_of_fire_time.set(LINE_OF_FIRE_MS);
 }
 
+// OpenRFG (single player only): rfg.exe tells an npc it is in an ally's line of fire only when the shooter is another
+// npc (notice_ally), so guerrillas stand in front of the player's gun. This is the player's half: true when np (on
+// foot) is within 1.2 m of the line from the player's head to the player's aim point (pp->aim_pos, where the reticle
+// ray hits), 1 to 60 m out and no further than that point, while the player holds a firearm and is aiming (fine aim
+// or scope) or fired in the last 2 s, on foot. *away_p (when given) gets the flat direction from the line to the npc,
+// or across the line (the side from the handle's parity) when the npc is on it.
+bool ai_in_player_line_of_fire(const npc* np, vector* away_p)
+{
+    if (Multiplayer || np == nullptr || human_in_vehicle(np) != nullptr)
+    {
+        return false;
+    }
+    const player* pp = player_get_local_player();
+    if (pp == nullptr || pp->is_killed() || human_in_vehicle(pp) != nullptr)
+    {
+        return false;
+    }
+    const weapon_info* info = human_weapons_get_weapon_info(pp);
+    if (info == nullptr || !info->is_firearm())
+    {
+        return false;
+    }
+    const bool fired = pp->last_fire_time.valid() && pp->last_fire_time.time_since() < 2000;
+    if (!fired && !player_is_fine_aimed(pp) && !player_is_scoped(pp))
+    {
+        return false;
+    }
+    vector eye;
+    human_get_head_pos(pp, eye);
+    vector dir(pp->aim_pos.x - eye.x, pp->aim_pos.y - eye.y, pp->aim_pos.z - eye.z);
+    const float aim_dist = dir.mag();
+    if (!(aim_dist > 1.0f))
+    {
+        return false;
+    }
+    dir.x /= aim_dist;
+    dir.y /= aim_dist;
+    dir.z /= aim_dist;
+    vector to_npc(np->pos.x - eye.x, np->pos.y + 1.0f - eye.y, np->pos.z - eye.z); // its chest
+    const float along = to_npc.x * dir.x + to_npc.y * dir.y + to_npc.z * dir.z;
+    if (along < 1.0f || along > 60.0f || along > aim_dist + 0.5f)
+    {
+        return false;
+    }
+    vector off(to_npc.x - dir.x * along, to_npc.y - dir.y * along, to_npc.z - dir.z * along);
+    if (off.x * off.x + off.y * off.y + off.z * off.z > 1.44f) // 1.2 m
+    {
+        return false;
+    }
+    if (away_p != nullptr)
+    {
+        vector away(off.x, 0.0f, off.z);
+        if (away.x * away.x + away.z * away.z < 0.01f)
+        {
+            const float sign = (np->get_handle() & 1) != 0 ? 1.0f : -1.0f;
+            away.set(-dir.z * sign, 0.0f, dir.x * sign);
+        }
+        away.normalize_safe();
+        *away_p = away;
+    }
+    return true;
+}
+
 // ---- target tracking
 
 // 0x0064CA20 (.h:582)
@@ -2042,6 +2105,10 @@ bool ai_perception::notice_ally(human* hp)
             {
                 ((npc*)hp)->get_ai()->perception.register_in_ally_line_of_fire();
             }
+        }
+        if (object_is_local_player(hp) && ai_in_player_line_of_fire(np, nullptr)) // OpenRFG: the player's line of fire too
+        {
+            register_in_ally_line_of_fire();
         }
         update_or_add_belief(AI_BELIEF_CLOSEST_ALLY, hp, relevance, flags, AI_BELIEF_UPDATE_IF_MORE_RELEVANT);
     }
