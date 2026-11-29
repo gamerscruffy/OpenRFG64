@@ -37,6 +37,7 @@
 #endif
 #include <windows.h>
 #include "libdeflate.h"
+#include <malloc.h>
 #include <condition_variable>
 #include <mutex>
 #include <new>
@@ -351,7 +352,9 @@ static kcf_pipe* kcf_pipe_get()
     {
         return t_kcf_pipe;
     }
-    kcf_pipe* p = new (std::nothrow) kcf_pipe();
+    // Not new (std::nothrow): the game's replacement of it returns null by design (rfg.cpp, "What are you doing here?").
+    void* const mem = _aligned_malloc(sizeof(kcf_pipe), alignof(kcf_pipe) > 16 ? alignof(kcf_pipe) : 16);
+    kcf_pipe* const p = mem != nullptr ? new (mem) kcf_pipe() : nullptr;
     if (p != nullptr)
     {
         p->ld = libdeflate_alloc_decompressor();
