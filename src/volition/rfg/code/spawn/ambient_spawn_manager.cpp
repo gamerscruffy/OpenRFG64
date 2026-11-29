@@ -142,9 +142,10 @@ static const float MIN_TURINING_DOT = (float)cos(ANGLE_HALF_DEGREE); // 0x0374BF
 static const float MOVE_DIRECTION_DOT = (float)cos(ANGLE_45_DEGREES); // 0x0374BF20
 static const float FRONT_SIDE_DOT = (float)cos(ANGLE_50_DEGREES); // 0x0374BF2C
 static const float SPAWN_DIRECTION_DOT = (float)cos(ANGLE_45_DEGREES); // 0x0374BF78
-// Original bug: rfg.exe only reads this one (0x00B4ED2A), nothing writes it, so it is 0: 90 degrees, not 45. The MIN_DOT that
-// can_spawn_at_navp computes (0x0374BF3C) is a different static that nothing reads.
-static const float MIN_DOT = 0.0f; // 0x0374BF80
+// Original bug (fixed below): rfg.exe only reads this one (0x00B4ED2A), nothing writes it, so it is 0: 90 degrees, not 45. The
+// MIN_DOT that can_spawn_at_navp computes (0x0374BF3C) is a different static that nothing reads.
+// Deviation (OpenRFG): cos 45 degrees, as the one can_spawn_at_navp computes.
+static const float MIN_DOT = (float)cos(ANGLE_45_DEGREES); // 0x0374BF80
 // By alert level, then by density.
 static const int MAX_AMBIENT_NPC_COUNT[NUM_ALERT_LEVELS][NUM_AMB_SPAWN_DENSITY] = { // 0x01335CF8
     {0, 10, 20, 30},

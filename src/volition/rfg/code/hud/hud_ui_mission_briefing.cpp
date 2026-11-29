@@ -605,9 +605,10 @@ static void humb_process_bink_video()
         Mb_info.mempool_mark = (int)Interface_mempool.mark();
         float scalar = 1.0f;
         audiolib_system_get_volume_scalar(4, &scalar); // Magic number: the volume category the asm passes.
-        // Original bug, kept: every new play scales the stored volume again.
-        Mb_info.bink_volume = Mb_info.bink_volume * scalar;
-        Mb_info.bink_handle = video_player_play(Mb_info.bink_filename, VPM_ONCE, Mb_info.bink_position.x, Mb_info.bink_position.y, Mb_info.bink_size.x, Mb_info.bink_size.y, Mb_info.bink_volume, true, humb_stop_callback, &Interface_mempool, nullptr, nullptr, 0, false, false);
+        // Original bug (fixed below): every new play scaled the stored volume again.
+        // Deviation (OpenRFG): scale a copy, so the stored volume stays as set.
+        const float play_volume = Mb_info.bink_volume * scalar;
+        Mb_info.bink_handle = video_player_play(Mb_info.bink_filename, VPM_ONCE, Mb_info.bink_position.x, Mb_info.bink_position.y, Mb_info.bink_size.x, Mb_info.bink_size.y, play_volume, true, humb_stop_callback, &Interface_mempool, nullptr, nullptr, 0, false, false);
         Mb_info.total_frames = video_player_get_total_frames(Mb_info.bink_handle);
         Mb_info.mb_state = MBS_PLAYING;
         if (Mb_info.bink_handle == 0)

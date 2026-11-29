@@ -82,8 +82,11 @@ static float Powerslide_min_sideways_velocity = 3.5f; // 0x016BA47C
 static float Powerslide_falloff_rate = 1.2f; // 0x016BA480
 static float Powerslide_handbrake_axle_friction_amount = 1.0f; // 0x016BA484
 static bool Vehicle_continuous_physics = true; // 0x016BA488
-// Original bug kept: no tweak item and no write in rfg.exe, so a powerslide never changes the friction of the other axles.
-static float Powerslide_other_axle_friction_amount; // 0x03770028
+// Original bug (fixed below): no tweak item and no write in rfg.exe, so a powerslide never changed the friction of the other
+// axles (the value stayed 0).
+// Deviation (OpenRFG): the other axles take a quarter of the handbrake axle's grip change, so the front no longer pivots on
+// full grip. To restore the original handling, set this back to 0.0f (backup: automobile.cpp.bak001).
+static float Powerslide_other_axle_friction_amount = 0.25f; // 0x03770028
 
 // from the tweak table
 static float Automobile_min_side_slip_velocity; // 0x0376F620
@@ -2460,7 +2463,8 @@ void automobile_do_frame_postsim(automobile* ap, bool update_wheels)
         const vehicle_info::axle_wheel_info& axle = ap->info->m_axle_wheel_infos[a_data->m_wheel_axle_ids[w]];
         if (!instance->get_ai_controlled()) {
             const float base = axle.friction * friction_scale;
-            const float amount = axle.does_handbrake ? Powerslide_handbrake_axle_friction_amount : Powerslide_other_axle_friction_amount;
+            // Deviation (OpenRFG): multiplayer keeps the original 0 for the other axles.
+            const float amount = axle.does_handbrake ? Powerslide_handbrake_axle_friction_amount : (Multiplayer ? 0.0f : Powerslide_other_axle_friction_amount);
             data->m_wheelParams[w].m_friction = ((ap->current_powerslide_friction - 1.0f) * amount + 1.0f) * base;
         }
         else {

@@ -2784,8 +2784,9 @@ void fullscreen_map_init_streaming_info()
     // Magic numbers: larger than any world position, so the first zone sets them.
     Fs_info.world_extents_bbox.min.set(10000000.0f, 10000000.0f, 10000000.0f);
     Fs_info.world_extents_bbox.max.set(-10000000.0f, -10000000.0f, -10000000.0f);
-    // Original bug, kept: the territory name is passed as the format string.
-    _snprintf_safe(Fs_info.territory_name, 0x20, World.get_territory_name());
+    // Original bug (fixed below): the territory name was passed as the format string.
+    // Deviation (OpenRFG): pass it through "%s".
+    _snprintf_safe(Fs_info.territory_name, 0x20, "%s", World.get_territory_name());
     char container_name[128];
     for (int grid_x = 0; grid_x < 16; grid_x++)
     {

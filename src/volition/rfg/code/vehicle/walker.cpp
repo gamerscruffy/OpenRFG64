@@ -1807,12 +1807,17 @@ void walker_blow_up(walker* wp)
         wp->jump_jet_foley = -1;
     }
     hkpRigidBody* chassis = havok_body_get_pointer(wp->havok_handle);
-    // Original bug kept: removing shrinks the array while the index walks up it, so every other action is left.
-    const int num_actions = chassis->m_actions.getSize();
-    for (int i = 0; i < num_actions; i++) {
-        hkpAction* action = chassis->m_actions[i];
-        if (action != NULL) {
-            Havok_world->removeAction(action);
+    // Original bug (fixed below): removing shrinks the array while the index walks up it, so every other action was left.
+    // Deviation (OpenRFG): remove the first action until none are left (or one will not go).
+    while (chassis->m_actions.getSize() > 0) {
+        const int before = chassis->m_actions.getSize();
+        hkpAction* action = chassis->m_actions[0];
+        if (action == NULL) {
+            break;
+        }
+        Havok_world->removeAction(action);
+        if (chassis->m_actions.getSize() >= before) {
+            break;
         }
     }
     wp->pos = wp->chassis_pos;

@@ -1812,7 +1812,7 @@ bool vehicle::stream(bool load)
             }
         }
         vehicle_cover_destroy_nodes();
-        // Original bug kept: the fire effect's handle is cleared through the smoke's slot.
+        // Original bug (fixed below): the fire effect's handle was cleared through the smoke's slot.
         const unsigned int smoke = m_damage_areas[0].m_effect_instances[0];
         if (smoke != 0xFFFFFFFF) {
             m_damage_areas[0].m_effect_instances[0] = 0xFFFFFFFF;
@@ -1823,7 +1823,7 @@ bool vehicle::stream(bool load)
         }
         const unsigned int fire = m_damage_areas[0].m_effect_instances[1];
         if (fire != 0xFFFFFFFF) {
-            m_damage_areas[0].m_effect_instances[0] = 0xFFFFFFFF;
+            m_damage_areas[0].m_effect_instances[1] = 0xFFFFFFFF; // Deviation (OpenRFG): the fire's own slot
             object_effect* effect = World.object_from_handle<object_effect>(fire);
             if (effect != NULL) {
                 effect->stop(object_effect::SS_STOP_EMITTING);

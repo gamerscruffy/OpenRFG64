@@ -276,12 +276,13 @@ void vehicle_audio_engine_update(vehicle* const car)
     }
     ap->play_shift_foley = false;
     player* local = player_get_local_player();
-    // Original bug kept: the shift's play id is stored as the peel's, so gear_shift never plays.
+    // Original bug (fixed below): the shift's play id was stored as the peel's, so gear_shift never played.
+    // Deviation (OpenRFG): store it in gear_shift, and leave the peel's id alone.
     if (local != NULL && human_in_vehicle(local, ap)) {
-        ap->engine_peel = audiolib_cue_play(ap->info->foley_shift, NULL, NULL);
+        ap->gear_shift = audiolib_cue_play(ap->info->foley_shift, NULL, NULL);
     }
     else {
-        ap->engine_peel = audiolib_cue_play_3d(ap->info->foley_shift, &ap->pos, NULL, NULL, NULL);
+        ap->gear_shift = audiolib_cue_play_3d(ap->info->foley_shift, &ap->pos, NULL, NULL, NULL);
     }
 }
 

@@ -730,8 +730,9 @@ ai_results patrol_in_vehicle_action::do_action(npc* np) const
                 }
                 else
                 {
-                    // Original bug kept: the driver of this vehicle, np itself, not of the one blocking it.
-                    blocking_human = vehicle_passenger_in_seat(vp, VSI_DRIVER);
+                    // Original bug (fixed below): rfg.exe took the driver of this vehicle, np itself, not of the one blocking it.
+                    // Deviation (OpenRFG): shout at the blocking vehicle's driver.
+                    blocking_human = vehicle_passenger_in_seat(blocking_vehicle, VSI_DRIVER);
                 }
             }
             if (shout && blocking_human != nullptr && !human_is_dead(blocking_human) && blocking_human->h_info->default_team != HUMAN_TEAM_EDF)

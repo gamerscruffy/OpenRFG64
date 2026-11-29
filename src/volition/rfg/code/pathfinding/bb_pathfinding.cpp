@@ -4945,9 +4945,15 @@ static void handle_hole_in_floor(navpoint* new_node, nav_cell* closest_nav_cell,
 // Gives up on a wall hole that leads nowhere.
 static void bb_pf_destroy_hole_navpoint(navpoint* new_node)
 {
-    // Original bug kept: each removal moves the last link into the freed slot and lowers the count, so this skips half of them.
-    for (int i = 0; i < new_node->num_links; i++) {
-        remove_navpoint_link(new_node, new_node->links[i]);
+    // Original bug (fixed below): each removal moves the last link into the freed slot and lowers the count, so this skipped
+    // half of them (navpoint::free_this unlinked the rest, so nothing changed in play).
+    // Deviation (OpenRFG): always remove the first link until none are left.
+    while (new_node->num_links > 0) {
+        const int before = new_node->num_links;
+        remove_navpoint_link(new_node, new_node->links[0]);
+        if (new_node->num_links >= before) {
+            break;
+        }
     }
     World.destroy_object(new_node, false);
 }

@@ -139,8 +139,9 @@ void in_world_gps_register_path(path_info* gps_path)
         Gps_refined_path_knots[num_knots] = points[segment.start];
         Gps_refined_path_knots[num_knots + 1] = points[segment.start + 1];
         const vector last_point = points[segment.start + segment.count - 2];
-        // Original bug, kept: this indexes the route's points with the knot number, not with segment.start.
-        vector previous = points[refined.first_knot + 1];
+        // Original bug (fixed below): this indexed the route's points with the knot number, not with segment.start.
+        // Deviation (OpenRFG): the segment's second point, the knot just written.
+        vector previous = points[segment.start + 1];
         num_knots += 2;
         cardinal_spline spline(segment.count, &points[segment.start], 0.0f);
         const float last_u = (float)(segment.count - 2);

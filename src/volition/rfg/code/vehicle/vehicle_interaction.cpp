@@ -3833,8 +3833,10 @@ static bool vi_get_exit_teleport_point(vi_human_manager* hm, vehicle* vp)
         }
     }
     if (human_find_place_to_stand(place, hp, 3.0f, &seek) || human_find_place_to_stand(place, hp, 10.0f, &seek)) {
-        // Original bug kept: turns to the new place only when it is within 0.1 of the human, not when it is far.
-        if (vec_equal_fast(place, hp->pos, 0.1f)) {
+        // Original bug (fixed below): turned to the new place only when it was within 0.1 of the human (a near zero
+        // direction), not when it was far.
+        // Deviation (OpenRFG): turn only when the place is more than 0.1 away.
+        if (!vec_equal_fast(place, hp->pos, 0.1f)) {
             const vector to_place(place.x - hp->pos.x, place.y - hp->pos.y, place.z - hp->pos.z);
             hp->orient.make(to_place);
         }
@@ -3986,12 +3988,14 @@ static void set_exit_complete(vi_instance* vii, unsigned int human_index)
     }
     hm->use_vehicle_collision = 0;
     human_update_collision_filter(hp, true);
+    // Deviation (OpenRFG): read the teleport flag before remove_human clears it.
+    const bool exit_teleported = hm->exit_data.flags.teleport != 0;
     vii->remove_human(human_index);
     if (vp->m_flags.m_occupied != 0 && vp->vii.num_humans < 1) {
         vehicle_make_abandoned(vp->get_handle());
     }
-    // Original bug kept: remove_human has just cleared exit_data, so this never runs.
-    if (hm->exit_data.flags.teleport != 0 && !hp->is_killed()) {
+    // Original bug (fixed above): remove_human had just cleared exit_data, so this never ran.
+    if (exit_teleported && !hp->is_killed()) {
         human_set_stance(hp, HST_CROUCH);
         hp->crouch_to_stand_test_ts.set(0);
         if (hp->rdd.is_loaded()) {

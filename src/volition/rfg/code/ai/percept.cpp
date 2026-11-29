@@ -4009,9 +4009,10 @@ void ai_perception::do_attention_object_frame()
     const object* obj = World.object_from_handle(attention.target);
     if (obj != nullptr)
     {
-        // Original bug kept: the asm compares the mode with 4, ATTENTION_AIM_AT_BELIEF, which this frame never has, so
-        // ATTENTION_AIM_AT_OBJECT never aims through here.
-        set_look_at_object(obj, attention.mode == ATTENTION_AIM_AT_BELIEF, -1.0f, false);
+        // Original bug (fixed below): the asm compares the mode with 4, ATTENTION_AIM_AT_BELIEF, which this frame never has, so
+        // ATTENTION_AIM_AT_OBJECT never aimed through here.
+        // Deviation (OpenRFG): aim when the mode is ATTENTION_AIM_AT_OBJECT.
+        set_look_at_object(obj, attention.mode == ATTENTION_AIM_AT_OBJECT, -1.0f, false);
         return;
     }
     if (!set_attention_mode(attention.mode == ATTENTION_AIM_AT_OBJECT ? ATTENTION_AIM_AT_BELIEF : ATTENTION_LOOK_AT_BELIEF, ATTENTION_STEERING_USE_CURRENT_MODE, ATTENTION_AWARENESS_USE_CURRENT_MODE))
