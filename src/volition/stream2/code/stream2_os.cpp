@@ -24,10 +24,41 @@
 #include "volition/vlib/code/util/varray.h"
 #include "volition/vlib/code/vlib_core/vlib_assert.h"
 
+#include <atomic>
+#include <chrono>
 #include <new>
+#include <stdio.h>
 #include <string.h>
 
 static farray<stream2_os_device*, 3> Stream2_device; // 0x014F9D50
+
+// OpenRFG64 load timing: where the device threads spend a load (opening files, plain reads, compressed chain reads
+// with their inflate), reported with GS_LOAD's LOADTIME lines. Counters only; the requests are serviced as before.
+namespace {
+std::atomic<uint64_t> Io_requests{0}, Io_open_us{0}, Io_read_us{0}, Io_chain_us{0}, Io_bytes{0}, Io_chain_bytes{0};
+uint64_t io_us_since(std::chrono::steady_clock::time_point t)
+{
+    return (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t).count();
+}
+}  // namespace
+
+void openrfg_stream2_io_reset()
+{
+    Io_requests = 0;
+    Io_open_us = 0;
+    Io_read_us = 0;
+    Io_chain_us = 0;
+    Io_bytes = 0;
+    Io_chain_bytes = 0;
+}
+
+void openrfg_stream2_io_report(char* text, size_t size)
+{
+    snprintf(text, size, "LOADTIME stream2 devices: %llu requests; opening files %.0f ms, plain reads %.0f ms (%.1f MB), "
+                         "compressed chain reads %.0f ms (%.1f MB out)",
+             (unsigned long long)Io_requests.load(), Io_open_us.load() / 1000.0, Io_read_us.load() / 1000.0,
+             Io_bytes.load() / 1048576.0, Io_chain_us.load() / 1000.0, Io_chain_bytes.load() / 1048576.0);
+}
 static int Stream2_device_dvd = -1; // 0x014F9D1C, index in Stream2_device or -1 ("Disc", Disc_build only)
 static int Stream2_device_hdd = -1; // 0x014F9D20 ("HDD")
 static int Stream2_device_memory = -1; // 0x014F9D24 ("Memory", preloaded packfiles)
@@ -411,11 +442,14 @@ bool stream2_os_device::process()
         }
         else
         {
+            ++Io_requests;
+            const auto t_open = std::chrono::steady_clock::now();
             cfile* f = r->file.preopened;
             if (f == nullptr)
             {
                 f = cf_open(r->file.filename, "rb", PLATFORM_PC, true);
             }
+            Io_open_us += io_us_since(t_open);
             r->p_cfile = f;
             if (f == nullptr)
             {
@@ -436,15 +470,20 @@ bool stream2_os_device::process()
             }
             else
             {
+                const auto t_read = std::chrono::steady_clock::now();
                 cf_seek(r->p_cfile, (int)r->file.offset, CF_SEEK_SET);
                 if (r->file.chain_read)
                 {
                     r->bytes_read = cf_read_compressed_chain(r->file.chain_dest, r->file.size, r->file.chain_size, (unsigned int)r->file.chain_num_reads, r->p_cfile);
+                    Io_chain_us += io_us_since(t_read);
+                    Io_chain_bytes += r->bytes_read;
                 }
                 else
                 {
                     r->bytes_read = cf_read(r->file.dest, r->file.size, r->p_cfile, true);
                     cf_wait_async(r->p_cfile);
+                    Io_read_us += io_us_since(t_read);
+                    Io_bytes += r->bytes_read;
                 }
                 cs.enter();
                 const cf_error_codes error = cf_error(r->p_cfile);

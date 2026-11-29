@@ -502,6 +502,8 @@ static void gs_load_exit(game_state new_state)
 // OpenRFG64 load timing: one LOADTIME line per phase of GS_LOAD (the loading screen's assets, the territory's load job,
 // its setup over frames), to see where a load's time goes before speeding it up. Logging only.
 void openrfg_log(const char* text); // crash_early.cpp
+void openrfg_stream2_io_reset(); // stream2_os.cpp
+void openrfg_stream2_io_report(char* text, size_t size); // stream2_os.cpp
 namespace {
 std::chrono::steady_clock::time_point Gs_load_t_start, Gs_load_t_phase;
 int Gs_load_setup_frames = 0;
@@ -510,15 +512,26 @@ void gs_load_mark(const char* phase, bool total)
     const auto now = std::chrono::steady_clock::now();
     const double phase_ms = std::chrono::duration<double, std::milli>(now - Gs_load_t_phase).count();
     const double total_ms = std::chrono::duration<double, std::milli>(now - Gs_load_t_start).count();
-    char text[160];
+    char text[320];
     if (total)
         snprintf(text, sizeof(text), "LOADTIME %s %.0f ms over %d frames; GS_LOAD in all %.0f ms", phase, phase_ms, Gs_load_setup_frames, total_ms);
     else
         snprintf(text, sizeof(text), "LOADTIME %s %.0f ms", phase, phase_ms);
     openrfg_log(text);
     Gs_load_t_phase = now;
+    if (total)
+    {
+        openrfg_stream2_io_report(text, sizeof(text));
+        openrfg_log(text);
+    }
 }
 }  // namespace
+
+// The phases inside the territory load job (world::load_territory, on its job thread while the main thread only polls).
+void openrfg_load_mark(const char* phase)
+{
+    gs_load_mark(phase, false);
+}
 
 // 0x00912E70 (:1970)
 // The level load in frames: first the loading screen document and images stream in; then the territory loads, on a
@@ -532,6 +545,7 @@ static void gs_load_process()
         Gs_load_first_frame = false;
         Gs_load_t_start = Gs_load_t_phase = std::chrono::steady_clock::now();
         Gs_load_setup_frames = 0;
+        openrfg_stream2_io_reset();
     }
     else if (Loading_doc_handle == -1 || Loading_assets_loaded)
     {
