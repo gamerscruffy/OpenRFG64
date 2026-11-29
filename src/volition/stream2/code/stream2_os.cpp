@@ -42,8 +42,12 @@ uint64_t io_us_since(std::chrono::steady_clock::time_point t)
 }
 }  // namespace
 
+void openrfg_cfile_io_reset();                       // keen_cfile.cpp
+void openrfg_cfile_io_report(char* text, size_t size); // keen_cfile.cpp
+
 void openrfg_stream2_io_reset()
 {
+    openrfg_cfile_io_reset();
     Io_requests = 0;
     Io_open_us = 0;
     Io_read_us = 0;
@@ -54,10 +58,14 @@ void openrfg_stream2_io_reset()
 
 void openrfg_stream2_io_report(char* text, size_t size)
 {
-    snprintf(text, size, "LOADTIME stream2 devices: %llu requests; opening files %.0f ms, plain reads %.0f ms (%.1f MB), "
-                         "compressed chain reads %.0f ms (%.1f MB out)",
-             (unsigned long long)Io_requests.load(), Io_open_us.load() / 1000.0, Io_read_us.load() / 1000.0,
-             Io_bytes.load() / 1048576.0, Io_chain_us.load() / 1000.0, Io_chain_bytes.load() / 1048576.0);
+    const int n = snprintf(text, size, "LOADTIME stream2 devices: %llu requests; opening files %.0f ms, plain reads %.0f ms (%.1f MB), "
+                                       "compressed chain reads %.0f ms (%.1f MB out)",
+                           (unsigned long long)Io_requests.load(), Io_open_us.load() / 1000.0, Io_read_us.load() / 1000.0,
+                           Io_bytes.load() / 1048576.0, Io_chain_us.load() / 1000.0, Io_chain_bytes.load() / 1048576.0);
+    if (n > 0 && (size_t)n < size)
+    {
+        openrfg_cfile_io_report(text + n, size - (size_t)n);
+    }
 }
 static int Stream2_device_dvd = -1; // 0x014F9D1C, index in Stream2_device or -1 ("Disc", Disc_build only)
 static int Stream2_device_hdd = -1; // 0x014F9D20 ("HDD")

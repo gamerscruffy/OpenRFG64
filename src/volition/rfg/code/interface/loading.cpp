@@ -512,7 +512,7 @@ void gs_load_mark(const char* phase, bool total)
     const auto now = std::chrono::steady_clock::now();
     const double phase_ms = std::chrono::duration<double, std::milli>(now - Gs_load_t_phase).count();
     const double total_ms = std::chrono::duration<double, std::milli>(now - Gs_load_t_start).count();
-    char text[320];
+    char text[640];
     if (total)
         snprintf(text, sizeof(text), "LOADTIME %s %.0f ms over %d frames; GS_LOAD in all %.0f ms", phase, phase_ms, Gs_load_setup_frames, total_ms);
     else

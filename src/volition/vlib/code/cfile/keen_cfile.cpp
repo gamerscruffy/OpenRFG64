@@ -38,10 +38,49 @@
 #include <windows.h>
 #include "libdeflate.h"
 #endif
+#include <atomic>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 keen::FileSystem* g_pFileSystem; // 0x01CDBA14
+
+// OpenRFG64 load timing, on stream2's LOADTIME line: the compressed reads split into disk reads and inflating, for
+// the libdeflate path (entries of 256 KB and up) and the original zlib path. Counters only.
+namespace {
+std::atomic<uint64_t> Kcf_fast_calls{0}, Kcf_fast_read_us{0}, Kcf_fast_inflate_us{0}, Kcf_fast_in{0};
+std::atomic<uint64_t> Kcf_slow_calls{0}, Kcf_slow_read_us{0}, Kcf_slow_inflate_us{0}, Kcf_slow_in{0}, Kcf_slow_out{0};
+void kcf_count_slow(long read_us, long inflate_us, unsigned int in, unsigned int out)
+{
+    ++Kcf_slow_calls;
+    Kcf_slow_read_us += (uint64_t)read_us;
+    Kcf_slow_inflate_us += (uint64_t)inflate_us;
+    Kcf_slow_in += in;
+    Kcf_slow_out += out;
+}
+}  // namespace
+
+void openrfg_cfile_io_reset()
+{
+    Kcf_fast_calls = 0;
+    Kcf_fast_read_us = 0;
+    Kcf_fast_inflate_us = 0;
+    Kcf_fast_in = 0;
+    Kcf_slow_calls = 0;
+    Kcf_slow_read_us = 0;
+    Kcf_slow_inflate_us = 0;
+    Kcf_slow_in = 0;
+    Kcf_slow_out = 0;
+}
+
+void openrfg_cfile_io_report(char* text, size_t size)
+{
+    snprintf(text, size, "; of those, libdeflate path %llu entries (%.1f MB in): disk reads %.0f ms, inflating %.0f ms; "
+                         "zlib path %llu entries (%.1f MB in, %.1f MB out): disk reads %.0f ms, inflating %.0f ms",
+             (unsigned long long)Kcf_fast_calls.load(), Kcf_fast_in.load() / 1048576.0, Kcf_fast_read_us.load() / 1000.0,
+             Kcf_fast_inflate_us.load() / 1000.0, (unsigned long long)Kcf_slow_calls.load(), Kcf_slow_in.load() / 1048576.0,
+             Kcf_slow_out.load() / 1048576.0, Kcf_slow_read_us.load() / 1000.0, Kcf_slow_inflate_us.load() / 1000.0);
+}
 
 // DBGSTRD: times a call and adds the microseconds to acc.
 #define KCF_TIMED(acc, expr)                                                                                          \
@@ -232,7 +271,9 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
         unsigned char* out = direct ? dest_buf[0] : temp;
         size_t out_avail = direct ? (size_t)num_bytes_to_read[0] : (size_t)out_total;
         size_t actual_out = 0;
-        libdeflate_decompressor* ld = libdeflate_alloc_decompressor();
+        // One decompressor per device thread, kept (it holds no state between calls).
+        static thread_local libdeflate_decompressor* t_ld = libdeflate_alloc_decompressor();
+        libdeflate_decompressor* ld = t_ld;
         int rc = -1;
         int rc_raw = -1;
         bool ok = false;
@@ -253,10 +294,6 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
             {
                 GAME_TRACE("strf", "libdeflate failed zlib_rc=%d raw_rc=%d in=%u out_expected=%llu hdr=%02x%02x tail=%02x%02x%02x%02x", rc, rc_raw, total_compressed, (unsigned long long)out_total, comp[0], comp[1], comp[total_compressed - 4], comp[total_compressed - 3], comp[total_compressed - 2], comp[total_compressed - 1]);
             }
-        }
-        if (ld != nullptr)
-        {
-            libdeflate_free_decompressor(ld);
         }
         if (ok)
         {
@@ -301,6 +338,10 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
         cfp->m_async_num_bytes_read += total_read;
     }
     const auto t2 = std::chrono::steady_clock::now();
+    ++Kcf_fast_calls;
+    Kcf_fast_in += total_compressed;
+    Kcf_fast_read_us += (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+    Kcf_fast_inflate_us += (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count();
     if (Game_trace_file != nullptr)
     {
         const auto t3 = std::chrono::steady_clock::now();
@@ -361,6 +402,7 @@ unsigned int keen_cf_read_compressed_chain(unsigned char** dest_buf, unsigned in
         cfp->m_async_num_bytes_read += total_read;
         decompressor->decompress_finish();
         cf_release_decompressor(decompressor);
+        kcf_count_slow(dbg_read_us, dbg_inflate_us, total_compressed_bytes_to_read, total_read);
         return total_read;
     }
 
@@ -439,6 +481,7 @@ unsigned int keen_cf_read_compressed_chain(unsigned char** dest_buf, unsigned in
     }
     decompressor->decompress_finish();
     cf_release_decompressor(decompressor);
+    kcf_count_slow(dbg_read_us, dbg_inflate_us, total_compressed_bytes_to_read, total_read);
     if (Game_trace_file != nullptr && dbg_read_us + dbg_inflate_us >= 30000)
     {
         GAME_TRACE("strd", "compressed=%uKB inflated=%uKB disk_read=%ldms inflate=%ldms", total_compressed_bytes_to_read / 1024, total_read / 1024, dbg_read_us / 1000, dbg_inflate_us / 1000);
