@@ -42,6 +42,7 @@ namespace
     void (*g_set_dlss_mode)(int) = nullptr; // (a plugin without DLSS's modes has none)
     void (*g_set_frame_generation)(int) = nullptr; // (nor one without frame generation)
     void (*g_add_emitter)(const float*, const float*, float, float, const void*) = nullptr; // (nor one without emitters)
+    void (*g_add_emitter_textured)(const float*, const float*, float, float, const void*, int) = nullptr; // (nor an older one)
 }
 
 // The particle renderer's sink for the particles that give light (rl_particle_renderer.cpp): rfgrt's
@@ -67,6 +68,8 @@ bool openrfg_rt_start(bool on, int dlss_mode, bool frame_generation)
     g_set_frame_generation = reinterpret_cast<void (*)(int)>(reinterpret_cast<void*>(GetProcAddress(module, "rfgrt_set_frame_generation")));
     g_add_emitter = reinterpret_cast<void (*)(const float*, const float*, float, float, const void*)>(
         reinterpret_cast<void*>(GetProcAddress(module, "rfgrt_add_emitter")));
+    g_add_emitter_textured = reinterpret_cast<void (*)(const float*, const float*, float, float, const void*, int)>(
+        reinterpret_cast<void*>(GetProcAddress(module, "rfgrt_add_emitter_textured")));
     if (set_binding == nullptr || initialize == nullptr || state == nullptr || g_set_active == nullptr)
     {
         return false;
@@ -107,9 +110,13 @@ void openrfg_rt_set_frame_generation(bool on)
     }
 }
 
-void openrfg_rt_add_emitter(const float position[3], const float color[3], float radius, float range, const void* key)
+void openrfg_rt_add_emitter(const float position[3], const float color[3], float radius, float range, const void* key, int bitmap)
 {
-    if (g_add_emitter != nullptr)
+    if (g_add_emitter_textured != nullptr)
+    {
+        g_add_emitter_textured(position, color, radius, range, key, bitmap);
+    }
+    else if (g_add_emitter != nullptr)
     {
         g_add_emitter(position, color, radius, range, key);
     }

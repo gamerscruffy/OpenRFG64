@@ -1384,7 +1384,8 @@ void rl_particle_renderer::render(rl_renderer& renderer, const rl_camera& camera
         const float color[3] = {c.red * c.red * k, c.green * c.green * k, c.blue * c.blue * k};
         float radius = instance_p->get_radius_start() * 0.1f;
         radius = radius < 0.05f ? 0.05f : radius > 1.0f ? 1.0f : radius;
-        openrfg_backends_add_emitter(position, color, radius, 15.0f, instance_p);
+        // (its texture: the corona's colour is mostly white, its texture gives it its hue)
+        openrfg_backends_add_emitter(position, color, radius, 15.0f, instance_p, instance_p->get_texture_handle());
     }
     for (int visibility_phase = 0; visibility_phase < 3; visibility_phase++)
     {
