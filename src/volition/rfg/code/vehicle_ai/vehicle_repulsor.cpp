@@ -114,11 +114,11 @@ static void get_repulsor_collector_bbox(const vehicle* vp, vector& bmin, vector&
         vp->get_local_bbox(local_min, local_max);
         if (vp->get_sub_type() == 5)
         {
-            // A flyer with no body. Original bug: local_max.x negates the caller's unset bmin.x (0x00BC7672), it was
-            // meant to be 3.95. Harmless, as only y and z of these are read below.
+            // A flyer with no body. Original bug (fixed below): local_max.x negated the caller's unset bmin.x
+            // (0x00BC7672), it was meant to be 3.95. Only y and z of these are read below.
             local_min.x = -3.95f;
             local_min.z = -9.105f;
-            local_max.x = -bmin.x;
+            local_max.x = 3.95f; // Deviation (OpenRFG): the intended value
             local_max.z = 3.105f;
         }
     }

@@ -1794,7 +1794,7 @@ static loading_screen_tip_type loading_screen_lookup_tip_type(const char* name)
 }
 
 // 0x00888760 (:884)
-// LTCG: xml_root in EAX. A tip's title, text, icon and type. Original bug kept: an unknown type (-1) is accepted.
+// LTCG: xml_root in EAX. A tip's title, text, icon and type. Original bug (fixed below): an unknown type (-1) was accepted.
 static bool loading_screen_parse_tip(xml_element* xml_root, loading_screen_tip_data& tip_def)
 {
     if (xml_root == nullptr)
@@ -1822,7 +1822,7 @@ static bool loading_screen_parse_tip(xml_element* xml_root, loading_screen_tip_d
         return false;
     }
     tip_def.type = loading_screen_lookup_tip_type(element->text);
-    return tip_def.type != LSTT_NUM_TYPES;
+    return tip_def.type != LSTT_INVALID && tip_def.type != LSTT_NUM_TYPES; // Deviation (OpenRFG): unknown types refused
 }
 
 // 0x008BF650 (:919)
@@ -2431,8 +2431,8 @@ void loading_screen_select_loading_images()
                     if (Loading_screen_images[k].overlay_img_index == overlay)
                     {
                         overlay_unique = false;
-                        // Original bug kept: the overlay index wraps at the image name count.
-                        if ((unsigned int)++overlay >= num_names)
+                        // Original bug (fixed below): the overlay index wrapped at the image name count.
+                        if (++overlay >= num_overlays) // Deviation (OpenRFG): at the overlay count
                         {
                             overlay = 0;
                         }

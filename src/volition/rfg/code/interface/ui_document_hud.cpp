@@ -2540,14 +2540,14 @@ hud_message_handle ui_add_secondary_message(const wchar_t* text, float display_t
         message->m_display_time = 3.0f;
     }
     message->m_use_secondary_anim = use_secondary_anim;
-    // Original bug kept: the secondary animation adds the first animation's times and the other way round.
+    // Original bug (fixed below): the secondary animation added the first animation's times and the other way round.
     if (use_secondary_anim)
     {
-        message->m_display_time = message->m_fadeout_time + message->m_fadein_time + 0.5f + message->m_display_time;
+        message->m_display_time = message->m_fadeout2_time + message->m_fadein2_time + 0.5f + message->m_display_time; // Deviation (OpenRFG): its own times
     }
     else
     {
-        message->m_display_time = message->m_fadeout2_time + message->m_fadein2_time + 0.5f + message->m_display_time;
+        message->m_display_time = message->m_fadeout_time + message->m_fadein_time + 0.5f + message->m_display_time;
     }
     message->m_dirty = true;
     wcsncpy(message->m_text, text, 0x200);

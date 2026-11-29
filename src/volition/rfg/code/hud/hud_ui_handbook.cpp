@@ -363,7 +363,7 @@ int hud_ui_handbook_count_children(handbook_node* root, int cur_count)
 }
 
 // 0x00847380 (:423)
-// Original bug, kept: only the direct children are tested for being unlocked; their descendants always count.
+// Original bug (fixed below): only the direct children were tested for being unlocked; their descendants always counted.
 int hud_ui_handbook_count_viewable_children(handbook_node* root, int cur_count)
 {
     if (root == nullptr)
@@ -372,7 +372,7 @@ int hud_ui_handbook_count_viewable_children(handbook_node* root, int cur_count)
     }
     for (handbook_node* child = root->child; child != nullptr; child = child->next)
     {
-        cur_count += hud_ui_handbook_count_children(child, 0);
+        cur_count += hud_ui_handbook_count_viewable_children(child, 0); // Deviation (OpenRFG): descendants tested too
         if (child->unlock_number >= 0)
         {
             cur_count++;

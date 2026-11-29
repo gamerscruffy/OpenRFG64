@@ -31,6 +31,7 @@
 #include "volition/rfg/code/geom/vanim_shared.h"
 #include "volition/rfg/code/havok/havok.h"
 #include "volition/rfg/code/level/world.h"
+#include "volition/rfg/code/multi/multi_core/include/multi.h"
 #include "volition/rfg/code/objects/humans/human.h"
 #include "volition/rfg/code/objects/humans/human_combat.h"
 #include "volition/rfg/code/objects/humans/human_combat_cover.h"
@@ -1585,8 +1586,9 @@ ai_results flee_to_safe_building_action::do_action(npc* np) const
     {
         return AI_RESULT_SUCCESS;
     }
-    // Original bug kept: the check is against the navpoint, the path goes to the offset point in its disc.
-    if (!ai->is_pathing_to(npp->pos, 0.25f, 1.0f) && ai->pathfind_to(dest, HMS_SPRINT, HST_STAND, AI_PATHFIND_PRIORITY_NORMAL, 0xFFFFFFFFFFFFFFFFull, false) > AI_PF_RAGDOLLED)
+    // Original bug (fixed below): the check was against the navpoint, the path goes to the offset point in its disc.
+    if (!ai->is_pathing_to(Multiplayer ? npp->pos : dest, 0.25f, 1.0f) // Deviation (OpenRFG): the path's own goal (single player)
+         && ai->pathfind_to(dest, HMS_SPRINT, HST_STAND, AI_PATHFIND_PRIORITY_NORMAL, 0xFFFFFFFFFFFFFFFFull, false) > AI_PF_RAGDOLLED)
     {
         ai->planner.avoid_action(this, 10000);
         return AI_RESULT_FAILURE;

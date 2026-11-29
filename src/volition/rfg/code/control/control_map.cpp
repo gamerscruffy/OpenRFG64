@@ -806,11 +806,11 @@ static void controls_check_swap_confirm_cancel(const control_button_binding_info
     {
         const control_button_binding_info& b = Reversed_accept_cancel_bindings[i];
         button_binding_data& data = config.button_bindings[b.action];
-        // Original bug kept: the alternate button and stick direction come from the default table being installed
-        // (button_bindings), not from the reversed table.
+        // Original bug (fixed below): the alternate button and stick direction came from the default table being
+        // installed (button_bindings), not from the reversed table.
         data.button[0] = b.button;
-        data.button[1] = button_bindings[i].alt_button;
-        data.stick_dir = button_bindings[i].stick_dir;
+        data.button[1] = b.alt_button; // Deviation (OpenRFG): the reversed table's own
+        data.stick_dir = b.stick_dir;
     }
 }
 

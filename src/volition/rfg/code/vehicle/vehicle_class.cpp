@@ -154,7 +154,8 @@ static object_effect* vehicle_effect_from_handle(unsigned int handle)
     return handle != 0xFFFFFFFF ? World.object_from_handle<object_effect>(handle) : NULL;
 }
 
-// A vehicle from a handle; rfg.exe's checks inlined everywhere. Original bug kept by the callers that do not test it.
+// A vehicle from a handle; rfg.exe's checks inlined everywhere. Original bug (fixed in the callers): two callers did not
+// test it.
 static vehicle* vehicle_from_handle(unsigned int v_handle)
 {
     return v_handle != 0xFFFFFFFF ? World.object_from_handle<vehicle>(v_handle) : NULL;
@@ -2323,7 +2324,8 @@ int vehicle_get_num_seats(const vehicle* vp)
 // 0x00B77750 (:4811)
 int vehicle_get_num_seats(unsigned int v_handle)
 {
-    return vehicle_get_num_seats(vehicle_from_handle(v_handle));
+    const vehicle* vp = vehicle_from_handle(v_handle);
+    return vp != NULL ? vehicle_get_num_seats(vp) : 0; // Deviation (OpenRFG): null check
 }
 
 // 0x00B77790 (:4821)
@@ -2458,7 +2460,8 @@ int vehicle_get_num_passengers(const vehicle* vp)
 // 0x00B779C0 (:5047)
 int vehicle_get_num_passengers(unsigned int v_handle)
 {
-    return vehicle_get_num_passengers(vehicle_from_handle(v_handle));
+    const vehicle* vp = vehicle_from_handle(v_handle);
+    return vp != NULL ? vehicle_get_num_passengers(vp) : 0; // Deviation (OpenRFG): null check
 }
 
 // 0x00B779F0 (:5062)
@@ -3433,8 +3436,9 @@ bool vehicle::get_tag_local_coords(int tag_index, vector& tag_pos, matrix* tag_o
         if (!Vehicle_deformation_enabled || m_tag_deform_weights[tag] == 0) {
             return true;
         }
-        // Original bug kept: the weight is read at the whole tag index, which here equals the tag.
-        const float weight = mesh_deform_weight_convert(m_tag_deform_weights[tag_index]);
+        // Original bug (fixed below): the weight was read at the whole tag index (equal to the tag only when its
+        // "which" byte is 0).
+        const float weight = mesh_deform_weight_convert(m_tag_deform_weights[tag]); // Deviation (OpenRFG): the tag, as tested above
         const vehicle_subinfo::mesh_tag_deformation_offset& offset = data->sub_info->m_mesh_tag_deformation_offsets[tag];
         tag_pos.x += offset.m_position_offset.x * weight;
         tag_pos.y += offset.m_position_offset.y * weight;

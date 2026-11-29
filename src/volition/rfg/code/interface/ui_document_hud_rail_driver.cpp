@@ -272,11 +272,8 @@ void hud_ui_rail_driver_process()
             Data_items_created_uirail = true;
             hud_ui_rail_driver_create_data_items();
         }
-        // Original bug, kept: the effect starts a second time in the frame the assets arrive.
-        if (Visible)
-        {
-            xray_effect_start(XET_RAIL_DRIVER);
-        }
+        // Original bug (fixed): the effect started a second time in the frame the assets arrived.
+        // Deviation (OpenRFG): the ST_LOADED callback has started it already.
     }
     if (Assets_loaded_uirail && Visible)
     {

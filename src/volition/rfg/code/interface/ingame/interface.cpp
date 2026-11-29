@@ -56,17 +56,17 @@ struct special_font_info
     int name_len; // 0x14
 };
 // The button font's glyphs in text: a token's name, its one-character text and the length to replace.
-// Original bug kept: INT_A, INT_B, INT_X and INT_Y have lengths past their names (5, 10, 12, 10), so more of the text
-// than the token can match and go.
+// Original bug (fixed below): INT_B, INT_X and INT_Y had lengths past their names (10, 12, 10), so more of the text
+// than the token could match and go. Deviation (OpenRFG): each is its name's length (5).
 static const special_font_info Special_font[15] = { // 0x01662E98
     {"INT_UP_ARROW", "\xA9", 12},
     {"INT_DOWN_ARROW", "\xAA", 14},
     {"INT_RIGHT_ARROW", "\xAB", 15},
     {"INT_LEFT_ARROW", "\xAC", 14},
     {"INT_A", "\xAD", 5},
-    {"INT_B", "\xAE", 10},
-    {"INT_X", "\xAF", 12},
-    {"INT_Y", "\xB0", 10},
+    {"INT_B", "\xAE", 5},
+    {"INT_X", "\xAF", 5},
+    {"INT_Y", "\xB0", 5},
     {"INT_L1", "\xB1", 6},
     {"INT_L2", "\xB2", 6},
     {"INT_L3", "\xB3", 6},
@@ -418,11 +418,12 @@ void letterbox_init()
 // The fade percentage (1: bars fully in), and the screen clip inside the bars while they are in.
 void letterbox_process()
 {
-    // Original bug kept: the fade is computed only while its timer is NOT set (timestamp::valid's sense is inverted), so
-    // a running fade reads 0 and an unset timer reads its fade direction's end (0 fading in, 1 fading out: an unset
-    // timer's time_until is the wrap value, 1,800,000,000 ms). Fades take 1000 ms.
-    float pct = 0.0f;
-    if (!Letterbox_fade_timer.valid())
+    // Original bug (fixed below): the fade was computed only while its timer was NOT set (timestamp::valid's sense
+    // inverted), so a running fade read 0 and an unset timer read its fade direction's end (0 fading in, 1 fading out:
+    // an unset timer's time_until is the wrap value, 1,800,000,000 ms). Fades take 1000 ms.
+    // Deviation (OpenRFG): a running timer fades; without one the value the fade calls (or the fade's end) left stays.
+    float pct = Letterbox_pct;
+    if (Letterbox_fade_timer.valid())
     {
         if (Letterbox_fading_in)
         {

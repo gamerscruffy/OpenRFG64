@@ -540,9 +540,8 @@ void credits_process()
         }
         else
         {
-            // Original bug, kept: leaving without a warp takes two steps off the fade's count, where one was added.
-            ui_fade_to_black_fade_in(false);
-            gameseq_pop_state();
+            // Original bug (fixed below): leaving without a warp took two steps off the fade's count, where one was added.
+            gameseq_pop_state(); // Deviation (OpenRFG): only the step below
         }
         ui_fade_to_black_fade_in(false);
         fading = false;

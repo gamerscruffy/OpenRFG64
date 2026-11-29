@@ -610,8 +610,8 @@ static void fsm_determine_zones_to_load()
         }
         else if (Fs_info.world_extents_bbox.max.z < start_z + 3066.0f)
         {
-            // Original bug, kept: the limit is 2810.5 where the test uses 3066 (a half zone less).
-            start_z = Fs_info.world_extents_bbox.max.z - 2810.5f;
+            // Original bug (fixed below): the limit was 2810.5 where the test uses 3066 (a half zone less).
+            start_z = Fs_info.world_extents_bbox.max.z - 3066.0f; // Deviation (OpenRFG): the limit the test uses
         }
         for (int z = 0; z < 3066; z += 511)
         {

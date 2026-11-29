@@ -2161,9 +2161,10 @@ void ai_perception::update_corpse_belief(const human* corpse)
     unsigned int flags;
     if (dist_sq > 400.0f)
     {
-        // Original bug kept: a corpse beyond 20 m gets the best relevance, and the nearby flag.
-        relevance = 0.0f;
-        flags = BF_NEARBY;
+        // Original bug (fixed below): a corpse beyond 20 m got the best relevance, and the nearby flag.
+        // Deviation (OpenRFG): in single player the least relevance and no nearby flag.
+        relevance = Multiplayer ? 0.0f : 10.0f;
+        flags = Multiplayer ? BF_NEARBY : 0;
     }
     else
     {

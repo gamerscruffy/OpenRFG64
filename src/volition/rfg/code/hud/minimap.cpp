@@ -3165,7 +3165,8 @@ void cartographer::add_patrol_path(unsigned int obj, bool edf_patrol)
         m_patrol_routes.remove(index);
         return;
     }
-    const int num_nodes = nodes.size();
+    // Deviation (OpenRFG): at most 510 nodes, so the two doubled ends fit the 512 spline points.
+    const int num_nodes = nodes.size() > 510 ? 510 : nodes.size();
     if (num_nodes < 2)
     {
         m_patrol_routes.remove(index);
@@ -3174,9 +3175,9 @@ void cartographer::add_patrol_path(unsigned int obj, bool edf_patrol)
     // The spline's end points are doubled.
     route.spline_points[0].x = nodes[0]->pos.x;
     route.spline_points[0].y = nodes[0]->pos.z;
-    // Magic number: 0x1FF (511), the copy stops one short of the 512 node cap. Original bug kept: with 512
-    // nodes the last middle point is skipped, and the doubled end at num_nodes + 1 leaves a gap in the spline.
-    for (int i = 0; i < num_nodes && i < 0x1FF; i++)
+    // Original bug (fixed above): 0x1FF (511) stopped the copy one short of the 512 node cap, so with 512 nodes the last
+    // middle point was skipped and the doubled end at num_nodes + 1 was written past the 512 spline points.
+    for (int i = 0; i < num_nodes; i++)
     {
         route.spline_points[i + 1].x = nodes[i]->pos.x;
         route.spline_points[i + 1].y = nodes[i]->pos.z;

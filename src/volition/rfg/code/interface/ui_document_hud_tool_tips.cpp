@@ -441,8 +441,8 @@ void ui_tool_tip_process_info()
     {
         icon = instance->override_icon;
     }
-    // Original bug kept: the duration is already in seconds here, divided again.
-    float duration = tip->duration / 1000.0f;
+    // Original bug (fixed below): the duration is already in seconds here, and was divided again.
+    float duration = tip->duration; // Deviation (OpenRFG): seconds, as parsed
     const char* animation = tip->animation != nullptr ? tip->animation : cEmptystring_uitips;
     bool show_resume = false;
     if (tip->flags.pause_game)
@@ -469,9 +469,10 @@ void ui_tool_tip_process_info()
         wcsncpy(press_start, localization_get_display_string_req("HM_PRESS_START", nullptr), 0x80);
         const wchar_t* src = press_start;
         wchar_t* dst = replaced;
-        // Original bug kept: the loop counts source characters but a replacement skips 19 of them at one count, so it
-        // copies on past the terminator (the zeros wcsncpy left) for as many characters as were skipped.
-        for (int i = 0; i < (int)wcslen(press_start); i++)
+        // Original bug (fixed below): the loop counted source characters but a replacement skips 19 of them at one count,
+        // so it copied on past the terminator (the zeros wcsncpy left) for as many characters as were skipped.
+        press_start[0x7F] = L'\0';
+        while (*src != L'\0' && dst < replaced + 0x7F - 23) // Deviation (OpenRFG): up to the terminator, room for a replacement
         {
             if (_v_strnicmp(src, L"[button:menu_start]", 0x13) == 0)
             {

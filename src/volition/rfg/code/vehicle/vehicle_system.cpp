@@ -732,14 +732,14 @@ const vehicle_info* vehicle_lookup_by_name_partial_match(const char* name, char*
         if (v_stricmp(name, info->name) == 0) {
             return info;
         }
-        // Original bug kept: the lowered copy of the name is made and never used.
+        // Original bug (fixed below): the lowered copy of the name was made and never used.
         char lower_name[256];
         strncpy_safe(lower_name, name, 0x100);
         str_make_lower(lower_name);
         char lower_candidate[256];
         strncpy_safe(lower_candidate, info->name, 0x100);
         str_make_lower(lower_candidate);
-        if (strstr(lower_candidate, name) != NULL) {
+        if (strstr(lower_candidate, lower_name) != NULL) { // Deviation (OpenRFG): both sides lowered
             matches.add(info);
         }
     }
@@ -773,19 +773,22 @@ const vehicle_info* vehicle_lookup_by_display_name_partial_match(const char* nam
         if (v_stricmp(name, info->display_name) == 0) {
             return info;
         }
-        // Original bug kept: the searched name is not lowered, only the candidate.
+        // Original bug (fixed below): the searched name was not lowered, only the candidate.
+        char lower_name[256]; // Deviation (OpenRFG): both sides lowered
+        strncpy_safe(lower_name, name, 0x100);
+        str_make_lower(lower_name);
         const char* found;
         if (info->variant_family == NULL) {
             char lower_display[256];
             strncpy_safe(lower_display, info->display_name, 0x100);
             str_make_lower(lower_display);
-            found = strstr(lower_display, name);
+            found = strstr(lower_display, lower_name);
         }
         else {
             char lower_family[256];
             strncpy_safe(lower_family, info->variant_family, 0x100);
             str_make_lower(lower_family);
-            found = strstr(lower_family, name);
+            found = strstr(lower_family, lower_name);
         }
         if (found != NULL) {
             matches.add(info);

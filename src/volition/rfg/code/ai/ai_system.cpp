@@ -1052,8 +1052,9 @@ bool ai_system::has_hostile_contact() const
 // 0x0060AC80 (:1634)
 bool ai_system::is_engaging_player() const
 {
-    // Original bug kept: no check of the local player.
-    return perception.get_belief(AI_BELIEF_SHOULD_ENGAGE_ENEMY, player_get_local_player()->get_handle()) != nullptr;
+    // Original bug (fixed below): no check of the local player.
+    const player* pp = player_get_local_player();
+    return pp != nullptr && perception.get_belief(AI_BELIEF_SHOULD_ENGAGE_ENEMY, pp->get_handle()) != nullptr; // Deviation (OpenRFG): null check
 }
 
 // 0x0064E330 (:1650)
@@ -3019,9 +3020,9 @@ bool ai_system::outside_defensive_perimeter(const vector& pos, bool force_eval, 
         radius += *buffer_dist;
     }
     float dist_sq;
-    if (target->get_sub_type() == OT_SUB_MOVER_RFG)
+    if (target->get_obj_type() == OT_MOVER && target->get_sub_type() == OT_SUB_MOVER_RFG) // Deviation (OpenRFG): movers only
     {
-        // Original bug kept: the subtype is read for any object type, not only for movers.
+        // Original bug (fixed above): the subtype was read for any object type, not only for movers.
         dist_sq = ai_building_find_bbox_dist_squared(pos, (rfg_mover*)target);
     }
     else

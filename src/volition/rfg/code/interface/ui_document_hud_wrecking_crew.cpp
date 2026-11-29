@@ -708,12 +708,10 @@ static void wc_hud_item_splash_barrels_process(vint_data_item* item)
     {
         return;
     }
-    // Original bug kept: five rows (23 elements) are written to the 15-element template of three rows; the two
-    // mini rows push the third row and the total past it.
+    // Original bug (fixed below): five rows (23 elements) were written to the 15-element template of three rows; the
+    // two mini rows pushed the third row and the total past it. // Deviation (OpenRFG): the template's three rows.
     handle_barrel_row(item, &cur_element, &barrel_set.row_one);
-    handle_barrel_row(item, &cur_element, &barrel_set.mini_row_one);
     handle_barrel_row(item, &cur_element, &barrel_set.row_two);
-    handle_barrel_row(item, &cur_element, &barrel_set.mini_row_two);
     handle_barrel_row(item, &cur_element, &barrel_set.row_three);
     char text[0x60];
     vint_encode_wide_text(text, 0x60, barrel_set.final_row_label);

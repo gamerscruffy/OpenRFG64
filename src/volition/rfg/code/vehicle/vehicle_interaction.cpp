@@ -512,10 +512,10 @@ static bool vi_allowed_to_exit(human* hp, vehicle* vp)
         return false;
     }
     if (vp->get_sub_type() == OT_SUB_VEHICLE_WALKER) {
-        // A walker on its mount with nothing under it has nowhere to put the human down. Original bug kept: the cast is
-        // checked and a NULL walker would be read.
+        // A walker on its mount with nothing under it has nowhere to put the human down. Original bug (fixed below): the
+        // cast is checked and a NULL walker would be read.
         walker* wp = vp->get_obj_type() == OT_VEHICLE ? (walker*)vp : NULL;
-        if (wp->mount_vehicle == 0xFFFFFFFF && wp->ground_obj_handle == 0xFFFFFFFF) {
+        if (wp != NULL && wp->mount_vehicle == 0xFFFFFFFF && wp->ground_obj_handle == 0xFFFFFFFF) { // Deviation (OpenRFG): null check
             return false;
         }
     }
@@ -662,9 +662,9 @@ static void vi_update_exit_nodes(vi_instance* vii)
     bool on_ground = vp->contact_info.m_contact_list != NULL;
     if (!on_ground) {
         if (vp->get_sub_type() == OT_SUB_VEHICLE_WALKER) {
-            // Original bug kept: rfg.exe's cast can give NULL when the object type is wrong.
+            // Original bug (fixed below): rfg.exe's cast can give NULL when the object type is wrong.
             walker* wp = vp->get_obj_type() == OT_VEHICLE ? (walker*)vp : NULL;
-            if (wp->ground_obj_handle == 0xFFFFFFFF) {
+            if (wp != NULL && wp->ground_obj_handle == 0xFFFFFFFF) { // Deviation (OpenRFG): null check
                 raycast_input in;
                 in.radius = 0.0f;
                 in.start = wp->pos;
@@ -2490,8 +2490,14 @@ static void set_enter_teleport_wait(vi_instance* vii, unsigned int human_index)
     hm->animate_from_wpi = -1;
     hm->animate_dest_wpi = -1;
     if (hm->enter_data.flags.minimal_processing != 0 && vi_node_dep_free(vii, wpi, human_index)) {
-        // Original bug kept: the array is not filled with -1, so what registers depends on the uninitialized stack.
+        // Original bug (fixed below): the array was not filled with -1, so what registered depended on the uninitialized
+        // stack. // Deviation (OpenRFG): filled as vi_reregister_paths does (single player; multiplayer as before).
         farray<int,44> in_use;
+        if (!Multiplayer) {
+            for (int i = 0; i < VI_MAX_WAYPOINTS; i++) {
+                in_use[i] = -1;
+            }
+        }
         vi_register_node(vii, human_index, wpi, in_use, vp->info->vi_info, false);
     }
     else {
@@ -4413,9 +4419,9 @@ static void vi_request_exit(vi_instance* vii, unsigned int human_index, bool swi
         return;
     }
     if (vp->get_sub_type() == OT_SUB_VEHICLE_WALKER) {
-        // Original bug kept: rfg.exe's cast can give NULL when the object type is wrong.
+        // Original bug (fixed below): rfg.exe's cast can give NULL when the object type is wrong.
         walker* wp = vp->get_obj_type() == OT_VEHICLE ? (walker*)vp : NULL;
-        if (wp->mount_vehicle == 0xFFFFFFFF && wp->ground_obj_handle == 0xFFFFFFFF) {
+        if (wp != NULL && wp->mount_vehicle == 0xFFFFFFFF && wp->ground_obj_handle == 0xFFFFFFFF) { // Deviation (OpenRFG): null check
             return;
         }
     }

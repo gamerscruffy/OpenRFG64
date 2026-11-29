@@ -1416,9 +1416,9 @@ static bool vehicle_parse_vehicle(vehicle_info* v_info, xml_element* root, bool 
         if (fraction - 0.0f < 0.0f) {
             fraction = 0.0f;
         }
-        // Original bug kept: the fraction is clamped to 100, not 1 (after the division by 100 it cannot reach it).
-        if (0.0f <= fraction - 100.0f) {
-            fraction = 100.0f;
+        // Original bug (fixed below): the fraction was clamped to 100, not 1.
+        if (0.0f <= fraction - 1.0f) { // Deviation (OpenRFG): at most the whole
+            fraction = 1.0f;
         }
         v_info->m_abandon_hitpoints = (int)((float)v_info->m_max_hitpoints * fraction);
         v_info->chassis_mass = v_group->chassis_mass;

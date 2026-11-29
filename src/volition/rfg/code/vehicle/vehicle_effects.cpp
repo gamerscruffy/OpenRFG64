@@ -73,7 +73,8 @@ void automobile_tire_track_infos_read_table()
     xml_element* root = xml_find(element, "Tire_track_decal");
     for (int i = 0; i < Num_tire_track_decal_infos; i++) {
         if (root == NULL) {
-            return; // Original bug kept: the table stays open
+            xml_table_close(element); // Deviation (OpenRFG): closed (original bug: the table stayed open)
+            return;
         }
         track_decal_info& info = Tire_track_decal_infos[i];
         info.decal_info_index = decal_info_find(xml_table_get_req_string_ref(root, "Name"));

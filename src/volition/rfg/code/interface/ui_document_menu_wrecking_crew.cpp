@@ -227,12 +227,12 @@ static int int_wrap(int* val, int min, int max)
     return 0;
 }
 
-// The map's menu image is released when it is loaded or loading. Original bug kept: for the old map (old_map_index)
-// the loading test reads the current map's image (map_index) instead.
-static bool wcmm_map_image_loaded_or_loading(int map_index, int loading_map_index)
+// The map's menu image is released when it is loaded or loading. Original bug (fixed below): for the old map
+// (old_map_index) the loading test read the current map's image (map_index) instead.
+static bool wcmm_map_image_loaded_or_loading(int map_index, int)
 {
     return ui_get_image_status(wrecking_crew_get_map_image_name(map_index)) == ST_LOADED ||
-           ui_get_image_status(wrecking_crew_get_map_image_name(loading_map_index)) == ST_LOADING;
+           ui_get_image_status(wrecking_crew_get_map_image_name(map_index)) == ST_LOADING; // Deviation (OpenRFG): the same map
 }
 
 // 0x0089C920
@@ -889,8 +889,8 @@ static void wcmm_process_loaded()
         return;
     }
 
-    // Up/down: the selection wraps; a disabled row is stepped over (Original bug kept: stepping up from the weapon row
-    // in a challenge, reachable only with the mouse, leaves a negative selection).
+    // Up/down: the selection wraps; a disabled row is stepped over (Original bug, fixed below: stepping up from the
+    // weapon row in a challenge, reachable only with the mouse, left a negative selection).
     const int old_selection = Wrecking_crew_menu_selection;
     const int num = Menu_wrecking_crew_info.group_item_handles.size();
     int direction = 0;
@@ -943,7 +943,7 @@ static void wcmm_process_loaded()
         }
         if (skip != 0)
         {
-            Wrecking_crew_menu_selection = (skip * direction + Wrecking_crew_menu_selection) % num;
+            Wrecking_crew_menu_selection = ((skip * direction + Wrecking_crew_menu_selection) % num + num) % num; // Deviation (OpenRFG): never negative
         }
         if (Wrecking_crew_menu_selection > old_selection)
         {

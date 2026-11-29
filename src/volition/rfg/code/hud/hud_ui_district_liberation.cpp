@@ -167,8 +167,14 @@ void hud_ui_district_liberation_process_input()
     switch (Lib_state)
     {
     case LIBERATION_STATE_INTRO:
-        // Original bug, kept: a screen of another type with no unlocks goes on to a page reading a stale Unlocks_list.
+        // Original bug (fixed below): a screen of another type with no unlocks went on to a page reading a stale
+        // Unlocks_list.
         Waiting_for_anim = true;
+        if (Liberation_screen_type != LUT_LIBERATION && Num_unlocks == 0)
+        {
+            hudl_leave(); // Deviation (OpenRFG): nothing to show
+            break;
+        }
         Lib_state = Liberation_screen_type != LUT_LIBERATION ? LIBERATION_STATE_UNLOCKS : LIBERATION_STATE_CONTROL;
         break;
     case LIBERATION_STATE_CONTROL:

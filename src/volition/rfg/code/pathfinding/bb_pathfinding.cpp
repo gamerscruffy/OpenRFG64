@@ -1075,7 +1075,14 @@ void simplify_nav_path_by_los(path_node** path, const pf_calc_flags& flags)
     }
     path_node* last = (*path)->prev;
     if (*path == last) {
-        // Original bug kept: with one node left the off-mesh nodes are neither put back nor freed.
+        // Original bug (fixed below): with one node left the off-mesh nodes were neither put back nor freed.
+        if (off_navmesh != nullptr) {
+            if (Multiplayer) {
+                bb_pf_free_path(&off_navmesh); // Deviation (OpenRFG): freed (the path stays as rfg.exe's)
+            } else {
+                bb_pf_path_splice(path, off_navmesh); // Deviation (OpenRFG): put back, as at the end of the function
+            }
+        }
         return;
     }
     path_node* cur = *path;
@@ -5259,9 +5266,18 @@ static void check_nav_links_against_destruction_event(rfg_destruction_event* dev
             vec_change_to_local_coords(start, devp->pos, devp->orient);
             vector end = link->pos;
             vec_change_to_local_coords(end, devp->pos, devp->orient);
-            // Original bug kept: rfg.exe grows a copy of the box by the walkway's radius, then tests the ungrown one.
+            // Original bug (fixed below): rfg.exe grows a copy of the box by the walkway's radius, then tests the ungrown
+            // one. // Deviation (OpenRFG): single player tests the grown box.
+            vector test_min = bmin;
+            vector test_max = bmax;
+            if (!Multiplayer) {
+                const vector walkway(navp->radius, navp->radius, navp->radius);
+                bbox_grow(test_min, test_max, walkway);
+                const vector walkway_neg(-navp->radius, -navp->radius, -navp->radius);
+                bbox_grow(test_min, test_max, walkway_neg);
+            }
             vector intercept;
-            if (ix_linesegment_boundingbox(intercept, bmin, bmax, start, end)) {
+            if (ix_linesegment_boundingbox(intercept, test_min, test_max, start, end)) {
                 navp->link_disabled_by[l] |= 1 << NPDR_DESTRUCTION;
                 for (int back = 0; back < link->num_links; back++) {
                     if (link->links[back] == navp) {
@@ -5955,8 +5971,10 @@ path_node* rfg_pf_vehicle_get_path(const pf_calc_params& params, path_outcome& e
             }
         } else {
             build_out_of_chunk_path(raw, points[i].pos, points[i + 1].pos);
-            // Original bug kept: after an out of chunk segment this one goes in here and again below.
-            bb_pf_vehicle_add_segment(&total, raw);
+            // Original bug (fixed below): after an out of chunk segment this one went in here and again below.
+            if (Multiplayer) { // Deviation (OpenRFG): single player adds it once, below
+                bb_pf_vehicle_add_segment(&total, raw);
+            }
         }
         raw.path->prev->flags.do_not_remove = true;
         if (!raw.out_of_chunk) {
