@@ -48,6 +48,7 @@ namespace
 // The particle renderer's sink for the particles that give light (rl_particle_renderer.cpp): rfgrt's
 // rfgrt_screen_quads once the plugin says it takes them (GI.ScreenLight with a GI that traces).
 extern void (*Rl_rt_screens_sink)(const rfgrt_screen_quad* quads, unsigned int count);
+extern int (*Rl_sky_haze_skip)(); // rl_scene_renderer.cpp: the game's sky haze stays off where the path tracer's fog did it
 
 bool openrfg_rt_start(bool on, int dlss_mode, bool frame_generation)
 {
@@ -85,6 +86,10 @@ bool openrfg_rt_start(bool on, int dlss_mode, bool frame_generation)
     if (emitters != nullptr && emitters_on != nullptr && emitters_on() != 0)
     {
         Rl_rt_screens_sink = emitters;
+    }
+    if (const auto sky_hazed = reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(module, "rfgrt_sky_hazed"))))
+    {
+        Rl_sky_haze_skip = sky_hazed;
     }
     return state() == 2;
 }
