@@ -4,6 +4,7 @@
 // orders (stub_impl.md S9). Linked by OpenRFG only; the test programs keep their stand-ins.
 
 #include "volition/rfg/code/ai/ai_system.h"
+#include "volition/rfg/code/spawn/ambient_spawn_manager.h" // OpenRFG: OPENRFG_NPC_POOL_SIZE
 
 #include "volition/audio_lib/code/audiolib_api.h"
 #include "volition/rfg/code/ai/ai_building_logic.h"
@@ -166,7 +167,9 @@ static tweak_table_item Tweak_table_item_Ai_cycle_flee_behavior_hide_time("Ai_cy
 static tweak_table_item Tweak_table_item_Civilian_max_wounded_hp_pct("Civilian_max_wounded_hp_pct", &Civilian_max_wounded_hp_pct); // (0x01061C10)
 
 static bool Alert_level_set_to_green; // 0x01D67DB5
-static object_pool<ai_system,100,1> Ai_system_list; // 0x01D75A40
+// OpenRFG: one ai_system per npc, so x64 sizes this pool with the raised npc pool (rfg.exe: 100). At 100 the npcs past the
+// 100th failed to load ("no ai system left").
+static object_pool<ai_system,OPENRFG_NPC_POOL_SIZE,1> Ai_system_list; // 0x01D75A40
 
 // ---- internal functions
 

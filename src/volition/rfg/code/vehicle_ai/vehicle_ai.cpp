@@ -11,6 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "volition/rfg/code/ai/ai_actions.h" // OpenRFG: stalled-driver probe
+#include "volition/rfg/code/ai/ai_rate_limiters.h" // OpenRFG: stalled-driver probe
+#include "volition/rfg/code/ai/ai_system.h" // OpenRFG: stalled-driver probe
+#include "volition/rfg/code/ai/civilian/pedestrian_actions.h" // OpenRFG: stalled-driver probe
+#include "volition/rfg/code/ai/despawn_actions.h" // OpenRFG: stalled-driver probe
+#include "volition/rfg/code/objects/humans/npc.h" // OpenRFG: stalled-driver probe
 #include "volition/rfg/code/destruction/rfg_mover.h"
 #include "volition/rfg/code/havok/havok.h"
 #include "volition/rfg/code/havok/havok_raycast.h"
@@ -1379,6 +1385,106 @@ bool vehicle_in_water(const vehicle* vp)
     return false;
 }
 
+#ifdef OPENRFG_X64
+// OpenRFG diagnostics: logs once when an NPC-driven vehicle has stood still for STALL_LOG_MS, with what the driver's AI
+// and the vehicle AI are waiting on (replan queue, pathfind queue, intersection queue, path flags, last pf failure).
+// Kept in a side table so vehicle_ai keeps rfg.exe's layout.
+static void openrfg_probe_stalled_driver(vehicle* vp)
+{
+    static const int STALL_LOG_MS = 8000;
+    static const int NUM_SLOTS = 256;
+    static const int MAX_PROBES = 16;
+    static const int STALE_MS = 2000; // a slot not touched for this long belongs to a vehicle that is gone
+    struct stall_slot
+    {
+        unsigned int handle;
+        timestamp last_seen;
+        timestamp still_since;
+        bool logged;
+    };
+    static stall_slot Slots[NUM_SLOTS];
+    const unsigned int handle = vp->get_handle();
+    // Linear probing, so vehicles that hash alike don't keep resetting each other's timers.
+    stall_slot* slot = nullptr;
+    stall_slot* free_slot = nullptr;
+    const unsigned int start = (handle ^ (handle >> 8)) % NUM_SLOTS;
+    for (int i = 0; i < MAX_PROBES; i++)
+    {
+        stall_slot* s = &Slots[(start + i) % NUM_SLOTS];
+        if (s->handle == handle && s->last_seen.valid())
+        {
+            slot = s;
+            break;
+        }
+        if (free_slot == nullptr && (!s->last_seen.valid() || s->last_seen.time_since() > STALE_MS))
+        {
+            free_slot = s;
+        }
+    }
+    if (slot == nullptr)
+    {
+        if (free_slot == nullptr)
+        {
+            return;
+        }
+        slot = free_slot;
+        slot->handle = handle;
+        slot->still_since.invalidate();
+        slot->logged = false;
+    }
+    slot->last_seen.set(0);
+    human* driver = vehicle_passenger_in_seat(vp, VSI_DRIVER);
+    if (driver == nullptr || driver->get_sub_type() == 3 || vehicle_is_corpse(vp) || fabsf(vp->forward_velocity) > 0.5f)
+    {
+        slot->still_since.invalidate();
+        slot->logged = false;
+        return;
+    }
+    if (!slot->still_since.valid())
+    {
+        slot->still_since.set(0);
+        return;
+    }
+    if (slot->logged || slot->still_since.time_since() < STALL_LOG_MS)
+    {
+        return;
+    }
+    slot->logged = true;
+    npc* np = static_cast<npc*>(driver);
+    ai_system* ai = np->get_ai();
+    const ai_action* action = ai != nullptr ? ai->planner.get_current_action() : nullptr;
+    int ixc_index = -1;
+    int ixc_size = -1;
+    const bool in_ixc = intersection_controller_openrfg_queue_info(vp, ixc_index, ixc_size);
+    // Parked and guarding vehicles sit still with an NPC inside on purpose; keep the log's 20 lines for drivers that
+    // have no plan, want a replan, are mid drive action or are queued at a junction.
+    const bool driving_action = action == ambient_veh_drive_action::get_instance() || action == drive_despawn_road_action::get_instance();
+    const bool wants_replan = ai != nullptr && ai->planner.openrfg_should_replan();
+    if (ai != nullptr && action != nullptr && !wants_replan && !driving_action && !in_ixc && vp->vai.get_state() == VS_AI_IDLE)
+    {
+        return;
+    }
+    const vehicle_path_info::vehicle_path_flags& pflags = vp->vai.current_path_info.flags;
+    int last_pf = -1;
+    if (vp->vai.pf_failure_history.size() > 0)
+    {
+        last_pf = (int)vp->vai.pf_failure_history[0].result;
+    }
+    void openrfg_fail_log(const char* tag, const char* format, ...); // crash_early.cpp
+    openrfg_fail_log("veh-stall",
+        "vehicle 0x%X still %d ms at (%.0f, %.0f, %.0f) driver npc 0x%X ai=%s action=%s should_replan=%d locked=%d | "
+        "replan q %d/%d pathfind q %d/%d | vai state=%d target_speed=%.1f override=%.1f | ixc=%d pos %d/%d | road=%d offroad=%d ixc_ok=%d | last pf=%d",
+        handle, slot->still_since.time_since(), vp->pos.x, vp->pos.y, vp->pos.z, np->get_handle(),
+        ai != nullptr ? "yes" : "NONE", action != nullptr ? action->get_name() : "(no plan)",
+        ai != nullptr ? (int)ai->planner.openrfg_should_replan() : -1, ai != nullptr ? (int)ai->planner.openrfg_action_locked() : -1,
+        Ai_replan_rate_limiter.openrfg_queue_pos(np), Ai_replan_rate_limiter.openrfg_queue_count(),
+        Ai_pathfind_rate_limiter.openrfg_queue_pos(np), Ai_pathfind_rate_limiter.openrfg_queue_count(),
+        (int)vp->vai.get_state(), vp->vai.target_speed_to_goal, vp->vai.override_speed,
+        in_ixc ? (int)vp->vai.active_intersection_controller : -1, ixc_index, ixc_size,
+        (int)pflags.road_spline_path, (int)pflags.off_road, (int)pflags.ixc_can_control, last_pf);
+}
+#endif
+
 // 0x00BD0F40 (:3274)
 void vehicle_ai_do_frame(vehicle* vp)
 {
@@ -1387,6 +1493,9 @@ void vehicle_ai_do_frame(vehicle* vp)
     vehicle_process_tire_grip(vp);
     vehicle_ai_check_extra_mass(vp);
     intersection_controller_process_vehicle(vp);
+#ifdef OPENRFG_X64
+    openrfg_probe_stalled_driver(vp);
+#endif
 }
 
 // 0x00BCDB00 (:3330)
