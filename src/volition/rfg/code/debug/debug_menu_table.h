@@ -12,7 +12,7 @@ struct debug_menu_func_entry
     const char* module; // "library/object"
 };
 
-// A global-namespace variable. type: 'b' bool, 'i' int, 'u' unsigned int, 'f' float.
+// A global-namespace variable. type: 'b' bool, 'i' int, 'u' unsigned int, 'f' float, 't' timestamp (vlib time).
 struct debug_menu_var_entry
 {
     const char* name;

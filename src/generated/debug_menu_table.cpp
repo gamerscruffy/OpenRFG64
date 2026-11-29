@@ -6,6 +6,7 @@
 
 #if defined(_WIN64) && 1
 
+class timestamp;
 int _v_stricmp(const char*, const char*);
 int _v_strnicmp(const char*, const char*, unsigned int);
 bool action_find_best_marker(unsigned int, unsigned int);
@@ -86,6 +87,7 @@ bool ai_formation_is_rigid(unsigned int);
 bool ai_formation_remove_all_followers(unsigned int);
 bool ai_formation_remove_follower(unsigned int, unsigned int);
 void ai_ignore_player(bool);
+bool ai_is_ignoring_player();
 bool ai_scripting_set_only_ride_with_player(unsigned int, bool);
 bool ai_scripting_set_priority_target(unsigned int, bool);
 bool ai_scripting_set_vehicle_enabled_for_npc_drivers(unsigned int, bool);
@@ -1134,7 +1136,10 @@ void wccs_drop_streamed_images();
 bool wccs_is_a_streamed_image(const char*);
 unsigned int weapons_get_nano_fade_effect();
 unsigned int weapons_get_repair_fade_effect();
+bool weapons_get_unlimited_ammo();
+bool weapons_get_unlimited_magazine_ammo();
 void weapons_set_unlimited_ammo(bool);
+void weapons_set_unlimited_magazine_ammo(bool);
 void weather_update();
 float weather_wind_get_max_speed();
 void weather_wind_reset();
@@ -1221,6 +1226,7 @@ void wrecking_crew_walker_visible(bool);
 bool xray_effect_is_enabled();
 extern bool Active;
 extern bool Active_uichar;
+extern timestamp Activity_naturally_spawned_timer;
 extern unsigned int Activity_node_start_on_load;
 extern bool Activity_register_damage_debug;
 extern int Ai_fame_num_missions_completed;
@@ -1263,6 +1269,7 @@ extern float Camera_first_person_look_sensitivity_heading;
 extern float Camera_first_person_look_sensitivity_pitch;
 extern bool Camera_shake_enabled;
 extern bool Camera_smoothing;
+extern timestamp Camera_stay_dead_timestamp;
 extern bool Camera_third_person_lock;
 extern bool Can_import_profile_data;
 extern int Center_screen_x;
@@ -1329,6 +1336,9 @@ extern int Doc_handle_ioptions;
 extern int Doc_handle_main;
 extern int Doc_handle_uichar;
 extern int Doc_handle_uitips;
+extern timestamp Dump_civilian_cooldown;
+extern int Dump_civilian_cooldown_max_ms;
+extern int Dump_civilian_cooldown_min_ms;
 extern bool Dump_tga;
 extern bool Dynamic_lights_test_light_toggle_request;
 extern int EDF_locked_mission_progression_level;
@@ -1355,6 +1365,9 @@ extern float Fb_radial_blur_distance_fade;
 extern float Fb_radial_blur_radius;
 extern float Fb_radial_blur_strength;
 extern float Fb_radial_blur_time;
+extern timestamp Flyby_cooldown;
+extern int Flyby_cooldown_max_ms;
+extern int Flyby_cooldown_min_ms;
 extern bool Fog_of_war_render;
 extern bool fonts_are_initializing;
 extern unsigned int Force_send_rate_ms;
@@ -1372,6 +1385,7 @@ extern int frontend_mp_music_play_id;
 extern int frontend_music_play_id;
 extern bool Fullscreen_map_has_been_opened_through_script;
 extern int Fx_delay;
+extern timestamp Fx_delay_timer;
 extern bool g_cloneMeshRenderingEnabled;
 extern bool g_cloudShadowEnabled;
 extern float g_cloudShadowIntensityBias;
@@ -1462,9 +1476,14 @@ extern float Glass_rotation_max;
 extern float Glass_rotation_min;
 extern float Glass_rotation_scale;
 extern float Glass_rotational_damping;
+extern timestamp Global_ai_bomb_cooldown_timer;
+extern timestamp Global_ai_grenade_cooldown_timer;
 extern bool Gs_switch_pause_beneath;
 extern bool Gs_switch_transparent;
 extern bool Handled_debug_key;
+extern timestamp Harass_player_cooldown;
+extern int Harass_player_cooldown_max_ms;
+extern int Harass_player_cooldown_min_ms;
 extern bool Has_imported_any_save_data;
 extern unsigned int Havok_mem_largest_runtime_block;
 extern int Header_font;
@@ -1494,11 +1513,13 @@ extern int Latin_header_font;
 extern int Latin_num_font;
 extern int Letterbox_bar_height;
 extern bool Letterbox_enabled;
+extern timestamp Letterbox_fade_timer;
 extern bool Letterbox_fading_in;
 extern float Letterbox_pct;
 extern int Load_timer_indent;
 extern int Loading_screen_handle;
 extern int Loading_screen_ref_cnt;
+extern timestamp Local_player_recent_charge_detonation;
 extern bool Localization_initialized;
 extern float Lock_target_dist_squared;
 extern bool Locked_controls;
@@ -1671,11 +1692,15 @@ extern bool Player_instant_weapon_change;
 extern float Player_kills_hostage_morale_penalty;
 extern float Player_max_movement_speed_override;
 extern unsigned int Player_mission_radio_last_node;
+extern timestamp Player_mission_radio_timer;
 extern int Player_num_nearby_repulsor_edges;
 extern bool Player_recruit_enabled;
 extern float Player_safe_fall_speed;
 extern float Player_scale;
 extern bool Players_killer;
+extern timestamp Post_activity_cooldown;
+extern timestamp Post_leave_safehouse_cooldown;
+extern timestamp Post_mission_cooldown;
 extern bool Pressing_any_button_for_startup_videos;
 extern int process_frame_count;
 extern float Proxy_mine_radius;
@@ -1852,6 +1877,8 @@ extern int Snd_scroll;
 extern int Sniper_attack_player_chance;
 extern float Sniper_prefer_enemy_xz_dist;
 extern float Sniper_prefer_enemy_y_dist;
+extern timestamp Spawn_cooldown_period;
+extern timestamp Spontaneous_conversion_cooldown;
 extern bool Startup_videos_initialized;
 extern float Stick_a;
 extern float Stick_h;
@@ -1998,6 +2025,7 @@ extern bool Xp_tally_connected_when_entered;
 extern int Xp_tally_num_unlocks;
 extern unsigned int Xray_effect_mat_srid;
 extern float Y_res_multiplier;
+extern timestamp Yell_vehicle_timeout;
 extern bool Zoom_map_out_on_start;
 
 const debug_menu_func_entry Debug_menu_funcs[] = {
@@ -2081,6 +2109,7 @@ const debug_menu_func_entry Debug_menu_funcs[] = {
     {"ai_formation_remove_all_followers", (void*)&ai_formation_remove_all_followers, "bu", "rfg_ai/formation"},
     {"ai_formation_remove_follower", (void*)&ai_formation_remove_follower, "buu", "rfg_ai/formation"},
     {"ai_ignore_player", (void*)&ai_ignore_player, "vb", "rfg_ai/percept"},
+    {"ai_is_ignoring_player", (void*)&ai_is_ignoring_player, "b", "rfg_ai/percept"},
     {"ai_scripting_set_only_ride_with_player", (void*)&ai_scripting_set_only_ride_with_player, "bub", "rfg_ai/ai_scripting"},
     {"ai_scripting_set_priority_target", (void*)&ai_scripting_set_priority_target, "bub", "rfg_ai/ai_scripting"},
     {"ai_scripting_set_vehicle_enabled_for_npc_drivers", (void*)&ai_scripting_set_vehicle_enabled_for_npc_drivers, "bub", "rfg_ai/ai_scripting"},
@@ -3129,7 +3158,10 @@ const debug_menu_func_entry Debug_menu_funcs[] = {
     {"wccs_is_a_streamed_image", (void*)&wccs_is_a_streamed_image, "bs", "rfg_ui/ui_document_menu_wrecking_crew_character_select"},
     {"weapons_get_nano_fade_effect", (void*)&weapons_get_nano_fade_effect, "u", "rfg/rfg_weapons_unity"},
     {"weapons_get_repair_fade_effect", (void*)&weapons_get_repair_fade_effect, "u", "rfg/rfg_weapons_unity"},
+    {"weapons_get_unlimited_ammo", (void*)&weapons_get_unlimited_ammo, "b", "rfg/rfg_weapons_unity"},
+    {"weapons_get_unlimited_magazine_ammo", (void*)&weapons_get_unlimited_magazine_ammo, "b", "rfg/rfg_weapons_unity"},
     {"weapons_set_unlimited_ammo", (void*)&weapons_set_unlimited_ammo, "vb", "rfg/rfg_weapons_unity"},
+    {"weapons_set_unlimited_magazine_ammo", (void*)&weapons_set_unlimited_magazine_ammo, "vb", "rfg/rfg_weapons_unity"},
     {"weather_update", (void*)&weather_update, "v", "rfg_effects/weather"},
     {"weather_wind_get_max_speed", (void*)&weather_wind_get_max_speed, "f", "rfg_effects/wind"},
     {"weather_wind_reset", (void*)&weather_wind_reset, "v", "rfg_effects/wind"},
@@ -3220,6 +3252,7 @@ const int Num_debug_menu_funcs = (int)(sizeof(Debug_menu_funcs) / sizeof(Debug_m
 const debug_menu_var_entry Debug_menu_vars[] = {
     {"Active", (void*)&Active, 'b', "rfg_ui/ui_document_hud_tool_tips"},
     {"Active_uichar", (void*)&Active_uichar, 'b', "rfg_ui/ui_character"},
+    {"Activity_naturally_spawned_timer", (void*)&Activity_naturally_spawned_timer, 't', "rfg_gameplay/activity"},
     {"Activity_node_start_on_load", (void*)&Activity_node_start_on_load, 'u', "rfg_gameplay/activity"},
     {"Activity_register_damage_debug", (void*)&Activity_register_damage_debug, 'b', "rfg_gameplay/activity_register_damage"},
     {"Ai_fame_num_missions_completed", (void*)&Ai_fame_num_missions_completed, 'i', "rfg_ai/ai_system"},
@@ -3262,6 +3295,7 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Camera_first_person_look_sensitivity_pitch", (void*)&Camera_first_person_look_sensitivity_pitch, 'f', "rfg/rfg_camera_unity"},
     {"Camera_shake_enabled", (void*)&Camera_shake_enabled, 'b', "rfg/rfg_camera_unity"},
     {"Camera_smoothing", (void*)&Camera_smoothing, 'b', "rfg/rfg_camera_unity"},
+    {"Camera_stay_dead_timestamp", (void*)&Camera_stay_dead_timestamp, 't', "rfg_multi/rfg_multi_unity"},
     {"Camera_third_person_lock", (void*)&Camera_third_person_lock, 'b', "rfg_render/rfg_camera_render"},
     {"Can_import_profile_data", (void*)&Can_import_profile_data, 'b', "rfg_ui/game_save_generic"},
     {"Center_screen_x", (void*)&Center_screen_x, 'i', "rfg_ui/hud"},
@@ -3328,6 +3362,9 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Doc_handle_main", (void*)&Doc_handle_main, 'i', "rfg_ui/ui_menu"},
     {"Doc_handle_uichar", (void*)&Doc_handle_uichar, 'i', "rfg_ui/ui_character"},
     {"Doc_handle_uitips", (void*)&Doc_handle_uitips, 'i', "rfg_ui/ui_document_hud_tool_tips"},
+    {"Dump_civilian_cooldown", (void*)&Dump_civilian_cooldown, 't', "rfg_ai/ambient_edf_action_manager"},
+    {"Dump_civilian_cooldown_max_ms", (void*)&Dump_civilian_cooldown_max_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
+    {"Dump_civilian_cooldown_min_ms", (void*)&Dump_civilian_cooldown_min_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
     {"Dump_tga", (void*)&Dump_tga, 'b', "rfg_loop/rfg_gamewide_unity"},
     {"Dynamic_lights_test_light_toggle_request", (void*)&Dynamic_lights_test_light_toggle_request, 'b', "rfg_render/rfg_gamewide_render_unity"},
     {"EDF_locked_mission_progression_level", (void*)&EDF_locked_mission_progression_level, 'i', "rfg_gameplay/squad_progression"},
@@ -3354,6 +3391,9 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Fb_radial_blur_radius", (void*)&Fb_radial_blur_radius, 'f', "rfg_effects/fb_accum_blur"},
     {"Fb_radial_blur_strength", (void*)&Fb_radial_blur_strength, 'f', "rfg_effects/fb_accum_blur"},
     {"Fb_radial_blur_time", (void*)&Fb_radial_blur_time, 'f', "rfg_effects/fb_accum_blur"},
+    {"Flyby_cooldown", (void*)&Flyby_cooldown, 't', "rfg_ai/ambient_edf_action_manager"},
+    {"Flyby_cooldown_max_ms", (void*)&Flyby_cooldown_max_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
+    {"Flyby_cooldown_min_ms", (void*)&Flyby_cooldown_min_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
     {"Fog_of_war_render", (void*)&Fog_of_war_render, 'b', "rfg_ui/fog_of_war"},
     {"fonts_are_initializing", (void*)&fonts_are_initializing, 'b', "rfg_ui/ui_document_manager"},
     {"Force_send_rate_ms", (void*)&Force_send_rate_ms, 'u', "rfg_multi/rfg_multi_unity"},
@@ -3371,6 +3411,7 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"frontend_music_play_id", (void*)&frontend_music_play_id, 'i', "rfg_loop/rfg_gamewide_unity"},
     {"Fullscreen_map_has_been_opened_through_script", (void*)&Fullscreen_map_has_been_opened_through_script, 'b', "rfg_ui/fullscreen_map"},
     {"Fx_delay", (void*)&Fx_delay, 'i', "rfg_ui/ui_menu"},
+    {"Fx_delay_timer", (void*)&Fx_delay_timer, 't', "rfg_ui/ui_menu"},
     {"g_cloneMeshRenderingEnabled", (void*)&g_cloneMeshRenderingEnabled, 'b', "rfg_render/rl_clone_mesh_instance"},
     {"g_cloudShadowEnabled", (void*)&g_cloudShadowEnabled, 'b', "rfg_render/rl_scene_shadows"},
     {"g_cloudShadowIntensityBias", (void*)&g_cloudShadowIntensityBias, 'f', "rfg_render/rl_scene_shadows"},
@@ -3461,9 +3502,14 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Glass_rotation_min", (void*)&Glass_rotation_min, 'f', "rfg_effects/glass"},
     {"Glass_rotation_scale", (void*)&Glass_rotation_scale, 'f', "rfg_effects/glass"},
     {"Glass_rotational_damping", (void*)&Glass_rotational_damping, 'f', "rfg_effects/glass"},
+    {"Global_ai_bomb_cooldown_timer", (void*)&Global_ai_bomb_cooldown_timer, 't', "rfg_ai/combat_thrown_actions"},
+    {"Global_ai_grenade_cooldown_timer", (void*)&Global_ai_grenade_cooldown_timer, 't', "rfg_ai/combat_thrown_actions"},
     {"Gs_switch_pause_beneath", (void*)&Gs_switch_pause_beneath, 'b', "rfg_loop/loading"},
     {"Gs_switch_transparent", (void*)&Gs_switch_transparent, 'b', "rfg_loop/loading"},
     {"Handled_debug_key", (void*)&Handled_debug_key, 'b', "rfg_loop/rfg_gamewide_unity"},
+    {"Harass_player_cooldown", (void*)&Harass_player_cooldown, 't', "rfg_ai/ambient_edf_action_manager"},
+    {"Harass_player_cooldown_max_ms", (void*)&Harass_player_cooldown_max_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
+    {"Harass_player_cooldown_min_ms", (void*)&Harass_player_cooldown_min_ms, 'i', "rfg_ai/ambient_edf_action_manager"},
     {"Has_imported_any_save_data", (void*)&Has_imported_any_save_data, 'b', "rfg_ui/game_save_generic"},
     {"Havok_mem_largest_runtime_block", (void*)&Havok_mem_largest_runtime_block, 'u', "rfg/rfg_havok_unity"},
     {"Header_font", (void*)&Header_font, 'i', "rfg_loop/rfg_unity"},
@@ -3493,11 +3539,13 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Latin_num_font", (void*)&Latin_num_font, 'i', "rfg_loop/rfg_unity"},
     {"Letterbox_bar_height", (void*)&Letterbox_bar_height, 'i', "rfg_ui/interface"},
     {"Letterbox_enabled", (void*)&Letterbox_enabled, 'b', "rfg_ui/interface"},
+    {"Letterbox_fade_timer", (void*)&Letterbox_fade_timer, 't', "rfg_ui/interface"},
     {"Letterbox_fading_in", (void*)&Letterbox_fading_in, 'b', "rfg_ui/interface"},
     {"Letterbox_pct", (void*)&Letterbox_pct, 'f', "rfg_ui/interface"},
     {"Load_timer_indent", (void*)&Load_timer_indent, 'i', "rfg_loop/rfg_unity"},
     {"Loading_screen_handle", (void*)&Loading_screen_handle, 'i', "rfg_loop/loading"},
     {"Loading_screen_ref_cnt", (void*)&Loading_screen_ref_cnt, 'i', "rfg_loop/loading"},
+    {"Local_player_recent_charge_detonation", (void*)&Local_player_recent_charge_detonation, 't', "rfg/rfg_objects_unity"},
     {"Localization_initialized", (void*)&Localization_initialized, 'b', "rfg_ui/localization_shared"},
     {"Lock_target_dist_squared", (void*)&Lock_target_dist_squared, 'f', "rfg_ui/fullscreen_map"},
     {"Locked_controls", (void*)&Locked_controls, 'b', "rfg_loop/loading"},
@@ -3670,11 +3718,15 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Player_kills_hostage_morale_penalty", (void*)&Player_kills_hostage_morale_penalty, 'f', "rfg_gameplay/activity_house_arrest"},
     {"Player_max_movement_speed_override", (void*)&Player_max_movement_speed_override, 'f', "rfg/rfg_objects_unity"},
     {"Player_mission_radio_last_node", (void*)&Player_mission_radio_last_node, 'u', "rfg/rfg_objects_unity"},
+    {"Player_mission_radio_timer", (void*)&Player_mission_radio_timer, 't', "rfg/rfg_objects_unity"},
     {"Player_num_nearby_repulsor_edges", (void*)&Player_num_nearby_repulsor_edges, 'i', "rfg_ai/bb_pathfinding"},
     {"Player_recruit_enabled", (void*)&Player_recruit_enabled, 'b', "rfg/rfg_objects_unity"},
     {"Player_safe_fall_speed", (void*)&Player_safe_fall_speed, 'f', "rfg/rfg_objects_unity"},
     {"Player_scale", (void*)&Player_scale, 'f', "rfg_ui/minimap"},
     {"Players_killer", (void*)&Players_killer, 'b', "rfg_multi/rfg_multi_unity"},
+    {"Post_activity_cooldown", (void*)&Post_activity_cooldown, 't', "rfg_gameplay/activity"},
+    {"Post_leave_safehouse_cooldown", (void*)&Post_leave_safehouse_cooldown, 't', "rfg_gameplay/activity"},
+    {"Post_mission_cooldown", (void*)&Post_mission_cooldown, 't', "rfg_gameplay/activity"},
     {"Pressing_any_button_for_startup_videos", (void*)&Pressing_any_button_for_startup_videos, 'b', "rfg_ui/ui_startup_video"},
     {"process_frame_count", (void*)&process_frame_count, 'i', "rfg_audio/audio_lib_unity"},
     {"Proxy_mine_radius", (void*)&Proxy_mine_radius, 'f', "rfg/rfg_objects_unity"},
@@ -3851,6 +3903,8 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Sniper_attack_player_chance", (void*)&Sniper_attack_player_chance, 'i', "rfg_ai/custom_actions"},
     {"Sniper_prefer_enemy_xz_dist", (void*)&Sniper_prefer_enemy_xz_dist, 'f', "rfg_ai/custom_actions"},
     {"Sniper_prefer_enemy_y_dist", (void*)&Sniper_prefer_enemy_y_dist, 'f', "rfg_ai/custom_actions"},
+    {"Spawn_cooldown_period", (void*)&Spawn_cooldown_period, 't', "rfg_ai/ambient_action_manager"},
+    {"Spontaneous_conversion_cooldown", (void*)&Spontaneous_conversion_cooldown, 't', "rfg_gameplay/morale_effect_manager"},
     {"Startup_videos_initialized", (void*)&Startup_videos_initialized, 'b', "rfg_ui/ui_startup_video"},
     {"Stick_a", (void*)&Stick_a, 'f', "rfg/rfg_control_unity"},
     {"Stick_h", (void*)&Stick_h, 'f', "rfg/rfg_control_unity"},
@@ -3997,6 +4051,7 @@ const debug_menu_var_entry Debug_menu_vars[] = {
     {"Xp_tally_num_unlocks", (void*)&Xp_tally_num_unlocks, 'i', "rfg_ui/ui_document_mp_xp_tally"},
     {"Xray_effect_mat_srid", (void*)&Xray_effect_mat_srid, 'u', "rfg_effects/xray_effect"},
     {"Y_res_multiplier", (void*)&Y_res_multiplier, 'f', "rfg_ui/hud"},
+    {"Yell_vehicle_timeout", (void*)&Yell_vehicle_timeout, 't', "rfg_ai/vehicle_ai_actions"},
     {"Zoom_map_out_on_start", (void*)&Zoom_map_out_on_start, 'b', "rfg_ui/minimap"},
 };
 const int Num_debug_menu_vars = (int)(sizeof(Debug_menu_vars) / sizeof(Debug_menu_vars[0]));

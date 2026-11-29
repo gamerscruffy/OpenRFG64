@@ -54,6 +54,7 @@
 #include "volition/vlib/code/os/frametime.h"
 #include "volition/vlib/code/os/timer.h"
 #include "volition/vlib/code/os/vconsole.h"
+#include "volition/vlib/code/time/timestamp.h"
 #include "volition/vlib/code/util/color.h"
 
 #include <ctype.h>
@@ -496,6 +497,128 @@ static bool dm_parse_int(const char* t, dm_u64* out)
     return true;
 }
 
+// FUNCTIONS: a function taking one bool gets an ON/OFF switch. Its state is a matching getter's (set -> get/is, read
+// each game frame while the menu is open) or, with none, the last value the menu called it with (unknown until then).
+static const int DM_MAX_FUNCS = 8192;
+static volatile signed char Dm_func_bool[DM_MAX_FUNCS]; // -1 unknown, 0 off, 1 on
+static int Dm_func_getter[DM_MAX_FUNCS];                 // index of the getter, -1 none
+static bool Dm_func_bool_ready;
+
+// One bool argument, and not a one-shot verb (camera_start_*(bool), mission_terminate(bool), ...).
+static bool dm_is_bool_switch(const debug_menu_func_entry& e)
+{
+    if (e.sig == nullptr || strcmp(e.sig, "vb") != 0)
+    {
+        return false;
+    }
+    static const char* const verbs[] = {"start", "stop", "enter", "fade", "update", "terminate", "cycle", "next", "prev",
+        "over", "signal", "catch", "restart", "frontend", "clamp", "show"};
+    char word[64];
+    const char* c = e.name;
+    while (*c != '\0')
+    {
+        int n = 0;
+        while (*c != '\0' && *c != '_')
+        {
+            if (n < (int)sizeof(word) - 1)
+            {
+                word[n++] = *c;
+            }
+            c++;
+        }
+        word[n] = '\0';
+        for (const char* v : verbs)
+        {
+            if (strcmp(word, v) == 0)
+            {
+                return false;
+            }
+        }
+        while (*c == '_')
+        {
+            c++;
+        }
+    }
+    return true;
+}
+
+static int dm_find_func(const char* name, const char* sig)
+{
+    for (int i = 0; i < Num_debug_menu_funcs; i++)
+    {
+        if (strcmp(Debug_menu_funcs[i].name, name) == 0 && strcmp(Debug_menu_funcs[i].sig, sig) == 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// A getter for set-like names: x_set_y -> x_get_y / x_is_y / x_y, set_y -> get_y / is_y, x_enable -> x_enabled.
+static int dm_find_getter(const char* name)
+{
+    // Getters named some other way.
+    static const char* const pairs[][2] = {
+        {"ai_ignore_player", "ai_is_ignoring_player"},
+        {"control_enable_player_camera_input", "control_player_camera_input_enabled"},
+        {"control_enable_player_input", "control_player_input_enabled"},
+        {"game_pause", "game_is_paused"},
+        {"hud_enable_button_input", "hud_is_button_input_enabled"},
+        {"hud_hide", "hud_is_hidden"},
+        {"ovl_inventory_disable", "ovl_inventory_is_disabled"},
+    };
+    for (const auto& p : pairs)
+    {
+        if (strcmp(name, p[0]) == 0)
+        {
+            return dm_find_func(p[1], "b");
+        }
+    }
+    char cand[160];
+    const char* forms[][2] = {{"_set_", "_get_"}, {"_set_", "_is_"}, {"_set_", "_"}, {"set_", "get_"}, {"set_", "is_"}};
+    for (const auto& f : forms)
+    {
+        const char* at = strstr(name, f[0]);
+        if (at == nullptr || (f[0][0] != '_' && at != name))
+        {
+            continue;
+        }
+        snprintf(cand, sizeof(cand), "%.*s%s%s", (int)(at - name), name, f[1], at + strlen(f[0]));
+        const int g = dm_find_func(cand, "b");
+        if (g >= 0)
+        {
+            return g;
+        }
+    }
+    snprintf(cand, sizeof(cand), "%sd", name); // dust_enable -> dust_enabled
+    int g = dm_find_func(cand, "b");
+    if (g < 0)
+    {
+        snprintf(cand, sizeof(cand), "%s_enabled", name);
+        g = dm_find_func(cand, "b");
+    }
+    return g;
+}
+
+static void dm_func_bool_init()
+{
+    if (Dm_func_bool_ready)
+    {
+        return;
+    }
+    for (int i = 0; i < Num_debug_menu_funcs && i < DM_MAX_FUNCS; i++)
+    {
+        Dm_func_bool[i] = -1;
+        Dm_func_getter[i] = dm_is_bool_switch(Debug_menu_funcs[i]) ? dm_find_getter(Debug_menu_funcs[i].name) : -1;
+    }
+    Dm_func_bool_ready = true;
+}
+
+static bool dm_func_has_switch(int fi)
+{
+    return Dm_func_bool_ready && fi >= 0 && fi < DM_MAX_FUNCS && dm_is_bool_switch(Debug_menu_funcs[fi]);
+}
+
 static void dm_run_call(int index, const char* arg_line, bool help)
 {
     const debug_menu_func_entry& e = Debug_menu_funcs[index];
@@ -574,6 +697,10 @@ static void dm_run_call(int index, const char* arg_line, bool help)
         GAME_TRACE("debug", "debug menu: %s(%s) faulted", e.name, arg_line);
         return;
     }
+    if (index < DM_MAX_FUNCS && strcmp(e.sig, "vb") == 0)
+    {
+        Dm_func_bool[index] = (signed char)((a[0] & 0xFF) != 0 ? 1 : 0);
+    }
     char value[200];
     switch (ret)
     {
@@ -616,6 +743,16 @@ static void dm_queue_call(int index, const char* args, bool help)
     strncpy(Dm_call_args, args, sizeof(Dm_call_args) - 1);
     Dm_call_args[sizeof(Dm_call_args) - 1] = '\0';
     Dm_call_pending = true;
+}
+
+// Flips a FUNCTIONS switch (unknown turns it on).
+static void dm_func_toggle(int fi, int on)
+{
+    if (on < 0)
+    {
+        on = Dm_func_bool[fi] == 1 ? 0 : 1;
+    }
+    dm_queue_call(fi, on != 0 ? "1" : "0", false);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -858,6 +995,28 @@ void debug_menu_do_frame()
     {
         dm_run_call(Dm_call_index, Dm_call_args, Dm_call_help);
         Dm_call_pending = false;
+    }
+    if (Dm_open && Dm_func_bool_ready)
+    {
+        // The FUNCTIONS switches' getters (one that faults is not read again).
+        for (int i = 0; i < Num_debug_menu_funcs && i < DM_MAX_FUNCS; i++)
+        {
+            const int g = Dm_func_getter[i];
+            if (g < 0)
+            {
+                continue;
+            }
+            const dm_u64 a[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            const float f[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            dm_u64 ri = 0;
+            float rf = 0.0f;
+            if (dm_guarded_call(Debug_menu_funcs[g].fn, 0, false, a, f, &ri, &rf) != 0)
+            {
+                Dm_func_getter[i] = -1;
+                continue;
+            }
+            Dm_func_bool[i] = (signed char)((ri & 0xFF) != 0 ? 1 : 0);
+        }
     }
     player* pp = player_get_local_player();
     if (pp != nullptr)
@@ -1349,6 +1508,7 @@ enum dm_hit_kind
     DM_HIT_EDITVAL,      // tab, index: a GLOBALS number, to type a new one
     DM_HIT_CALL,         // tab, index: the row's RUN / CALL button
     DM_HIT_USAGE,        // tab, index: the console row's "?" button
+    DM_HIT_FUNC_SWITCH,  // tab, index: a FUNCTIONS row's ON/OFF switch (one bool argument)
     DM_HIT_SCROLL,       // tab: the scroll bar (visible, total)
     DM_HIT_CLOSE,
     DM_HIT_FILTER_CLEAR,
@@ -1538,8 +1698,32 @@ static void dm_format_var(const debug_menu_var_entry& v, char* out, size_t n)
     case 'i': snprintf(out, n, "%d", *(int*)v.addr); break;
     case 'u': snprintf(out, n, "%u", *(unsigned int*)v.addr); break;
     case 'f': snprintf(out, n, "%g", *(float*)v.addr); break;
+    case 't':
+    {
+        const timestamp* t = (const timestamp*)v.addr;
+        if (!t->valid())
+        {
+            snprintf(out, n, "off");
+        }
+        else if (t->elapsed())
+        {
+            snprintf(out, n, "ready");
+        }
+        else
+        {
+            snprintf(out, n, "%.1f s", (double)t->time_until() / 1000.0);
+        }
+        break;
+    }
     default: out[0] = '\0'; break;
     }
+}
+
+// A timestamp's time left in ms (0 when ready or off).
+static int dm_time_left(const debug_menu_var_entry& v)
+{
+    const timestamp* t = (const timestamp*)v.addr;
+    return t->valid() && !t->elapsed() ? t->time_until() : 0;
 }
 
 static void dm_step_var(const debug_menu_var_entry& v, int dir, bool big)
@@ -1550,6 +1734,12 @@ static void dm_step_var(const debug_menu_var_entry& v, int dir, bool big)
     case 'i': *(int*)v.addr += dir * (big ? 10 : 1); break;
     case 'u': *(unsigned int*)v.addr += (unsigned int)(dir * (big ? 10 : 1)); break;
     case 'f': *(float*)v.addr += (float)dir * (big ? 1.0f : 0.1f); break;
+    case 't':
+    {
+        const int left = dm_time_left(v) + dir * (big ? 10000 : 1000);
+        ((timestamp*)v.addr)->set(left > 0 ? left : 0);
+        break;
+    }
     default: break;
     }
     char value[64];
@@ -1601,6 +1791,17 @@ static void dm_set_var_text(const debug_menu_var_entry& v, const char* text)
             return;
         }
         *(float*)v.addr = x;
+        break;
+    }
+    case 't':
+    {
+        const float x = strtof(text, &end); // seconds left; 0 = ready now
+        if (end == text || (*end != '\0' && *end != ' ' && *end != 's'))
+        {
+            dm_log("%s: '%s' is not a number of seconds", v.name, text);
+            return;
+        }
+        ((timestamp*)v.addr)->set(x > 0.0f ? (int)(x * 1000.0f) : 0);
         break;
     }
     default:
@@ -1657,7 +1858,14 @@ static void dm_edit_var(int vi)
 {
     Dm_edit = DM_EDIT_VALUE;
     Dm_edit_index = vi;
-    dm_format_var(Debug_menu_vars[vi], Dm_edit_buf, sizeof(Dm_edit_buf));
+    if (Debug_menu_vars[vi].type == 't')
+    {
+        snprintf(Dm_edit_buf, sizeof(Dm_edit_buf), "%g", (double)dm_time_left(Debug_menu_vars[vi]) / 1000.0); // seconds
+    }
+    else
+    {
+        dm_format_var(Debug_menu_vars[vi], Dm_edit_buf, sizeof(Dm_edit_buf));
+    }
 }
 
 // Clicks, the wheel and the scroll bar. Rows are picked by moving the mouse over them; a click changes a MAIN/RENDER
@@ -1721,7 +1929,8 @@ static void dm_input_mouse()
         return;
     }
     const bool row_like = h != nullptr && h->tab == tab && h->index >= 0 &&
-        (h->kind == DM_HIT_ROW || h->kind == DM_HIT_DEC || h->kind == DM_HIT_INC || h->kind == DM_HIT_EDITVAL || h->kind == DM_HIT_CALL || h->kind == DM_HIT_USAGE);
+        (h->kind == DM_HIT_ROW || h->kind == DM_HIT_DEC || h->kind == DM_HIT_INC || h->kind == DM_HIT_EDITVAL || h->kind == DM_HIT_CALL || h->kind == DM_HIT_USAGE ||
+         h->kind == DM_HIT_FUNC_SWITCH);
     if ((Dm_mouse_moved || Dm_hover_pending) && row_like && tab != DM_TAB_LOG && h->index < dm_tab_count(tab) && dm_selectable(tab, h->index))
     {
         Dm_sel[tab] = h->index;
@@ -1828,6 +2037,12 @@ static void dm_input_mouse()
             dm_queue_call(Dm_list[tab][h->index], "", true);
         }
         break;
+    case DM_HIT_FUNC_SWITCH:
+        if (lpress && in_list)
+        {
+            dm_func_toggle(Dm_list[tab][h->index], -1);
+        }
+        break;
     case DM_HIT_ROW:
         if (h->tab != tab)
         {
@@ -1928,7 +2143,11 @@ static void dm_input_open()
         if (sel < Dm_list_count[tab])
         {
             const int fi = Dm_list[tab][sel];
-            if (enter)
+            if (tab == DM_TAB_FUNCS && dm_func_has_switch(fi) && (enter || left || right))
+            {
+                dm_func_toggle(fi, enter ? -1 : (right ? 1 : 0));
+            }
+            else if (enter)
             {
                 dm_start_call(fi);
             }
@@ -2366,6 +2585,7 @@ static void dm_sig_text(const debug_menu_func_entry& e, char* out, size_t n)
 static void dm_draw_list(int tab, int x, int y, int w, int h)
 {
     dm_rebuild_list(tab);
+    dm_func_bool_init();
     const int row_h = Dm_line_h + 6;
     const int total = Dm_list_count[tab];
     const int visible = h / row_h;
@@ -2425,16 +2645,28 @@ static void dm_draw_list(int tab, int x, int y, int w, int h)
                 dm_sig_text(e, name_buf, sizeof(name_buf));
             }
             int used = 0;
+            const int fi = Dm_list[tab][i];
+            if (tab == DM_TAB_FUNCS && dm_func_has_switch(fi))
+            {
+                // ON/OFF: half way while the state is not known (no getter, not called yet).
+                const int sh = Dm_line_h;
+                const int sw = dm_switch_w(sh);
+                const int sx = right - sw;
+                const signed char st = Dm_func_bool[fi];
+                dm_switch(sx, ry + (row_h - sh) / 2, sh, st < 0 ? 0.5f : (float)st, hot || selected);
+                dm_add_hit(sx - 4, ry, sw + 8, row_h, DM_HIT_FUNC_SWITCH, tab, i);
+                used = sw + 12;
+            }
             if (hot || selected)
             {
                 // Buttons on the row under the cursor (and the selected one): call, and the console's usage.
                 const int bh = row_h - 4;
                 const char* call = tab == DM_TAB_CONSOLE ? "RUN" : "CALL";
                 const int cw = dm_text_w(call) + Dm_line_h;
-                const int cx = right - cw;
+                const int cx = right - used - cw;
                 dm_button(cx, ry + 2, bh, call, dm_mouse_in(cx, ry + 2, cw, bh), true);
                 dm_add_hit(cx, ry + 2, cw, bh, DM_HIT_CALL, tab, i);
-                used = cw + 8;
+                used += cw + 8;
                 if (tab == DM_TAB_CONSOLE)
                 {
                     const int uw = dm_text_w("?") + Dm_line_h;

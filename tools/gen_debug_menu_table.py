@@ -154,6 +154,9 @@ def parse_function(dec):
 
 
 def parse_variable(dec):
+    m = re.match(r"^\?([A-Za-z_][A-Za-z0-9_]*)@@3Vtimestamp@@A$", dec)
+    if m:
+        return m.group(1), "timestamp", "t"  # a cooldown/timer: the menu shows and sets the time left
     m = re.match(r"^\?([A-Za-z_][A-Za-z0-9_]*)@@3(_N|H|I|M)A$", dec)
     if not m:
         return None
@@ -243,6 +246,7 @@ def write(func_list, var_list):
     w("")
     w("#if defined(_WIN64) && %d" % (1 if func_list or var_list else 0))
     w("")
+    w("class timestamp;")
     for (p, _mod) in func_list:
         name, ret_cpp, _rl, args = p
         w("%s %s(%s);" % (ret_cpp, name, ", ".join(a[0] for a in args)))
