@@ -805,8 +805,8 @@ static bool maybe_ignore_vehicle(vehicle* vp, vehicle* other, const repulsor_ori
                 const bool already = other->vai.vai_flags.pull_off != 0;
                 other->vai.vai_flags.pull_off = 1;
                 other->vai.pull_off_timer.set(5000);
-                // Original bug: other_driver is read with no null check (0x00BCB560).
-                if (other_driver->get_sub_type() == 2 && !already)
+                // Original bug (fixed below): other_driver was read with no null check (0x00BCB560).
+                if (other_driver != NULL && other_driver->get_sub_type() == 2 && !already) // Deviation (OpenRFG): null check
                 {
                     static_cast<npc*>(other_driver)->get_ai()->planner.request_replan();
                 }

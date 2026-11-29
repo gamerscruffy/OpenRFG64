@@ -260,8 +260,15 @@ void vehicle_ai_add_route_segment(vehicle_route_info& route_info, const lane_spl
     }
     else
     {
-        // Original bug kept: the oldest segment falls out, but center_info and bumper_info keep their indices.
+        // Original bug (fixed below): the oldest segment falls out, but center_info and bumper_info kept their indices.
         memmove(&route_info.route[0], &route_info.route[1], 4 * sizeof(route_segment));
+        // Deviation (OpenRFG): shift their indices with the segments (one on the dropped segment stays at 0, the next).
+        if (route_info.center_info.route_index > 0) {
+            route_info.center_info.route_index--;
+        }
+        if (route_info.bumper_info.route_index > 0) {
+            route_info.bumper_info.route_index--;
+        }
         segment = &route_info.route[4];
     }
     segment->flags.terminal = 0;

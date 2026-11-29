@@ -1118,8 +1118,9 @@ void walker_process_movement_presim(walker* wp)
                 mount = static_cast<vehicle*>(obj);
             }
         }
-        if (!vanim_is_playing_action(wp->vp, ANIM_ACTION_MOUNT)) {
-            // Mounted: the driver goes along as a passenger of the vehicle. Original bug kept: no driver is not checked for.
+        if (driver != NULL && !vanim_is_playing_action(wp->vp, ANIM_ACTION_MOUNT)) { // Deviation (OpenRFG): needs a driver
+            // Mounted: the driver goes along as a passenger of the vehicle. Original bug (fixed above): no driver was not
+            // checked for.
             const vehicle::resource_dependent_data* v_data = wp->rdd.get_data();
             for (unsigned int c = 0; c < v_data->m_num_components; c++) {
                 hkpRigidBody* body = havok_body_get_pointer(v_data->m_components[c].havok_handle);
@@ -2072,8 +2073,10 @@ void walker_mount_vehicle(walker* wp, vehicle* vp)
     for (int seat = VSI_DRIVER; seat < num_seats && passenger == NULL; seat++) {
         passenger = vehicle_passenger_in_seat(wp, (vehicle_seat_index)seat);
     }
-    // Original bug kept: nobody in it is not checked for.
-    passenger->hflags.disallow_vehicle_exit = 1;
+    // Original bug (fixed below): nobody in it was not checked for.
+    if (passenger != NULL) { // Deviation (OpenRFG): null check
+        passenger->hflags.disallow_vehicle_exit = 1;
+    }
     vp->set_child(wp);
     struct walker_mount_event : public event_data
     {

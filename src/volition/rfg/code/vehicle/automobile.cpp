@@ -985,8 +985,11 @@ void automobile_handle_human_run_over(automobile* ap)
         int num_under_wheel = 0;
         for (int i = num_ragdolls - 1; i >= 0; i--) {
             object* obj = ragdolls[i] != NO_HANDLE ? World.object_from_handle(ragdolls[i]) : NULL;
-            // Original bug kept: a handle that is not a human leaves a null pointer that is read below.
+            // Original bug (fixed below): a handle that is not a human left a null pointer that was read below.
             human* hp = obj != NULL && obj->get_obj_type() == OT_HUMAN ? static_cast<human*>(obj) : NULL;
+            if (hp == NULL) {
+                continue; // Deviation (OpenRFG): skip a ragdoll that is no human.
+            }
             const vector& human_pos = hp->pos;
             const vector to_wheel = wheel_pos - human_pos;
             if (0.0f <= to_wheel.y * ap->orient.uvec.y + ap->orient.uvec.x * to_wheel.x + ap->orient.uvec.z * to_wheel.z) {
@@ -1596,7 +1599,10 @@ void automobile_set_handbrake(unsigned int a_handle, bool applied)
 // 0x00B88C10 (:2534)
 void automobile_set_parking(automobile* ap, bool applied)
 {
-    // Original bug kept: not checked for being loaded.
+    // Original bug (fixed below): not checked for being loaded.
+    if (ap == NULL || !ap->a_rdd.is_loaded() || ap->a_rdd.get_data()->m_hk_vehicle_instance == NULL) {
+        return; // Deviation (OpenRFG): nothing to set without the vehicle instance.
+    }
     ap->a_rdd.get_data()->m_hk_vehicle_instance->set_parking(applied);
 }
 
@@ -1628,9 +1634,9 @@ float automobile_get_accelerator_value(unsigned int a_handle)
 // 0x00B72C70 (:2622)
 float automobile_get_brake_value(unsigned int a_handle)
 {
-    // Original bug kept: a handle that is no automobile reads through a null pointer.
+    // Original bug (fixed below): a handle that is no automobile read through a null pointer.
     automobile* ap = automobile_from_handle(a_handle);
-    if (!ap->a_rdd.is_loaded()) {
+    if (ap == NULL || !ap->a_rdd.is_loaded()) { // Deviation (OpenRFG): null as unloaded
         return 0.0f;
     }
     return ap->a_rdd.get_data()->m_hk_vehicle_instance->get_brake_pedal_input();
@@ -1687,7 +1693,10 @@ bool automobile_get_handbrake_on(automobile* ap)
 // 0x00B88CC0 (:2709)
 bool automobile_get_parking(automobile* ap)
 {
-    // Original bug kept: not checked for being loaded.
+    // Original bug (fixed below): not checked for being loaded.
+    if (ap == NULL || !ap->a_rdd.is_loaded() || ap->a_rdd.get_data()->m_hk_vehicle_instance == NULL) {
+        return false; // Deviation (OpenRFG): no vehicle instance, no parking brake.
+    }
     return ap->a_rdd.get_data()->m_hk_vehicle_instance->get_parking();
 }
 
@@ -1908,8 +1917,9 @@ bool automobile_are_wheels_on_ground(const automobile* ap)
 // 0x00B73310 (:3153)
 bool automobile_are_wheels_on_ground(int a_handle)
 {
-    // Original bug kept: a handle that is no automobile reads through a null pointer.
-    return automobile_from_handle((unsigned int)a_handle)->m_flags.m_wheels_on_ground != 0;
+    // Original bug (fixed below): a handle that is no automobile read through a null pointer.
+    const automobile* ap = automobile_from_handle((unsigned int)a_handle);
+    return ap != NULL && ap->m_flags.m_wheels_on_ground != 0; // Deviation (OpenRFG): null has no wheels down
 }
 
 // 0x00B73350 (:3166)
@@ -2014,8 +2024,10 @@ void automobile_calculate_wheel_hardpoint(vector* wheel_hardpoint, const vehicle
     *wheel_hardpoint = data->m_position;
     float compression = 0.125f; // not loaded
     if (ap->a_rdd.is_loaded()) {
-        // Original bug kept: a component that is no wheel indexes with -1.
-        compression = ap->info->m_axle_wheel_infos[ap->a_rdd.get_data()->m_wheel_axle_ids[wheel_index]].spring_compression;
+        // Original bug (fixed below): a component that is no wheel indexed with -1.
+        if (wheel_index < 16) { // Deviation (OpenRFG): a non-wheel keeps the unloaded compression
+            compression = ap->info->m_axle_wheel_infos[ap->a_rdd.get_data()->m_wheel_axle_ids[wheel_index]].spring_compression;
+        }
     }
     wheel_hardpoint->y += compression;
     if ((p_component->get_flags() & 8) != 0) {
@@ -2092,9 +2104,9 @@ void automobile_set_controls_when_abandoned(unsigned int a_handle)
 // 0x00B73690 (:3484)
 hk_custom_vehicle_instance* automobile_get_raycast_vehicle(unsigned int a_handle)
 {
-    // Original bug kept: a handle that is no automobile reads through a null pointer.
+    // Original bug (fixed below): a handle that is no automobile read through a null pointer.
     automobile* ap = automobile_from_handle(a_handle);
-    return ap->a_rdd.is_loaded() ? ap->a_rdd.get_data()->m_hk_vehicle_instance : NULL;
+    return ap != NULL && ap->a_rdd.is_loaded() ? ap->a_rdd.get_data()->m_hk_vehicle_instance : NULL; // Deviation (OpenRFG): null check
 }
 
 // 0x00B95FD0 (:3504)

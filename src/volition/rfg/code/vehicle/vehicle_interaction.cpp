@@ -1298,8 +1298,10 @@ static bool vi_human_pathfind_to_interior(vi_instance* vii, const unsigned int h
         if (!accept) {
             waypoint_usage& usage = vii->vvm.used_waypoints[wpi];
             if (usage.block_type == VVM_WP_ENTRY_CHECK) {
-                // Original bug kept: for the search's first node dest_ni is -1, which reads before the array.
-                vi_human_pf_check_raycast(vii, wpi, nodes.elements()[nodes[best].dest_ni].wpi);
+                // Original bug (fixed below): for the search's first node dest_ni is -1, which read before the array.
+                if (nodes[best].dest_ni >= 0) { // Deviation (OpenRFG): no ray check without a next node
+                    vi_human_pf_check_raycast(vii, wpi, nodes.elements()[nodes[best].dest_ni].wpi);
+                }
                 switch (usage.block_type) {
                 case VVM_WP_TRANS_RESERVED:
                 case VVM_WP_SEAT_RESERVED:
@@ -1341,8 +1343,8 @@ static bool vi_human_pathfind_to_interior(vi_instance* vii, const unsigned int h
         }
         if (accept) {
             int path_len = 0;
-            // Original bug kept: a route over 6 nodes overruns path_nodes.
-            while (best >= 0) {
+            // Original bug (fixed below): a route over 6 nodes overran path_nodes.
+            while (best >= 0 && path_len < VI_MAX_PATH_NODES) { // Deviation (OpenRFG): bounded
                 hm->path_nodes[path_len] = (signed char)nodes[best].wpi;
                 best = nodes[best].dest_ni;
                 path_len++;
@@ -1892,9 +1894,9 @@ static void set_enter_pathfind(vi_instance* vii, unsigned int human_index)
     hm->interaction = VI_INTERACTION_ENTER;
     hm->state = VI_STATE_ENTER_PATHFIND;
     if (vii->post_stream_init == 0) {
-        // Original bug kept: walks all 44 usage slots, reading past the table's waypoint array on a smaller vehicle.
+        // Original bug (fixed below): walked all 44 usage slots, reading past the table's waypoint array on a smaller vehicle.
         const vehicle_interaction_info* info = vii->vvm.vp->info->vi_info;
-        for (int i = 0; i < VI_MAX_WAYPOINTS; i++) {
+        for (int i = 0; info != NULL && i < VI_MAX_WAYPOINTS && i < info->num_waypoints; i++) { // Deviation (OpenRFG): the table's own count
             if (info->waypoints[i].node_type > VI_NODE_TYPE_DOOR_ENTRY) {
                 vii->vvm.used_waypoints[i].block_type = VVM_WP_ENTRY_CHECK;
             }
@@ -2731,8 +2733,8 @@ static void set_shared_wait_waypoint_clear(vi_instance* vii, unsigned int human_
     const signed char cur_wpi = hm->path_nodes[cur];
     const vehicle_interaction_waypoint* waypoints = vii->vvm.vp->info->vi_info->waypoints;
     const bool auto_connect = cur <= 4 && hm->path_nodes[cur + 1] >= 1 && hm->auto_connect_to_entry != 0 && waypoints[hm->path_nodes[cur + 1]].node_type == VI_NODE_TYPE_ENTRY;
-    // Original bug kept: a -1 next node indexes the waypoints before their array here.
-    if (cur + 1 < VI_MAX_PATH_NODES && ((waypoints[hm->path_nodes[cur + 1]].node_type == VI_NODE_TYPE_ENTRY && waypoints[cur_wpi].node_type == 0 && waypoints[cur_wpi].short_range != 0) || auto_connect)) {
+    // Original bug (fixed below): a -1 next node indexed the waypoints before their array here.
+    if (cur + 1 < VI_MAX_PATH_NODES && ((hm->path_nodes[cur + 1] >= 0 && waypoints[hm->path_nodes[cur + 1]].node_type == VI_NODE_TYPE_ENTRY && waypoints[cur_wpi].node_type == 0 && waypoints[cur_wpi].short_range != 0) || auto_connect)) {
         hm->cur_path_idx = (signed char)(cur + 1);
         vi_set_anim_state(vii, human_index, VI_STATE_SHARED_WAIT_WAYPOINT_CLEAR);
         return;
@@ -3497,12 +3499,14 @@ static void process_shared_transition(vi_instance* vii, unsigned int human_index
     if (vanim_has_trigger_just_elapsed(hp->char_inst->vp, Trigger_door_close_start, 0x400, -1)) {
         const anim* animp = anim_get_anim_from_handle(vanim_get_anim_handle(hp->char_inst->vp, 0x400));
         const int close_ticks = animlib_get_trigger_time(Trigger_door_close_end, animp->animlib_handle, 0) - animlib_get_trigger_time(Trigger_door_close_start, animp->animlib_handle, 0);
-        // Original bug kept: a door_idx of -1 reads the slot before the array.
-        vi_door* door = &vii->vvm.doors[hm->door_idx];
-        if (door->state == VI_DOOR_STATE_OPEN_FOR_GUNNER) {
-            door->state = VI_DOOR_STATE_OPEN;
+        // Original bug (fixed below): a door_idx of -1 read the slot before the array.
+        if (hm->door_idx >= 0) { // Deviation (OpenRFG): no door to close without an index
+            vi_door* door = &vii->vvm.doors[hm->door_idx];
+            if (door->state == VI_DOOR_STATE_OPEN_FOR_GUNNER) {
+                door->state = VI_DOOR_STATE_OPEN;
+            }
+            vi_door_close_action(vii, hm->door_idx, (float)close_ticks / 4800.0f);
         }
-        vi_door_close_action(vii, hm->door_idx, (float)close_ticks / 4800.0f);
         hm->door_idx = -1;
     }
     if (vanim_has_trigger_just_elapsed(hp->char_inst->vp, Trigger_impact_start, 0x400, -1)) {
@@ -3568,8 +3572,8 @@ static void process_shared_transition(vi_instance* vii, unsigned int human_index
         }
         if (hm->cur_path_idx + 2 < VI_MAX_PATH_NODES) {
             const int after_next = hm->path_nodes[hm->cur_path_idx + 2];
-            // Original bug kept: a -1 node indexes before the waypoints here.
-            const bool to_entry = hm->auto_connect_to_entry != 0 && info->waypoints[after_next].node_type == VI_NODE_TYPE_ENTRY;
+            // Original bug (fixed below): a -1 node indexed before the waypoints here.
+            const bool to_entry = hm->auto_connect_to_entry != 0 && after_next >= 0 && info->waypoints[after_next].node_type == VI_NODE_TYPE_ENTRY;
             if (after_next != -1 && (info->is_auto_connected_transition(hm->animate_dest_wpi, after_next) || to_entry)) {
                 hm->auto_connect_to_entry = 0;
                 if (remaining_time <= vi_auto_connect_ramp_out && vanim_get_action(hp->char_inst->vp, 0x400)->move_to_end_orient == 0) {
@@ -4350,9 +4354,9 @@ static void vi_process_anim_state(vi_instance* vii, unsigned int human_index)
     if (hm.handle == 0xFFFFFFFF) {
         return;
     }
-    // Original bug kept: a handle that is no longer a human reads through NULL here.
+    // Original bug (fixed below): a handle that is no longer a human read through NULL here.
     human* hp = vi_human_from_handle(hm.handle);
-    if (!hp->rdd.is_loaded()) {
+    if (hp == NULL || !hp->rdd.is_loaded()) { // Deviation (OpenRFG): null check
         return;
     }
     switch (hm.state_of_anim) {
@@ -5115,10 +5119,12 @@ void vehicle_interaction_bail_all(vehicle* vp)
             remaining--;
             object* objp = World.object_from_handle(handle);
             if (objp == NULL || objp->get_obj_type() != OT_HUMAN || objp->get_sub_type() != OT_SUB_HUMAN_NPC || ((npc*)objp)->npc_flags.tied_up == 0) {
-                // Original bug kept: a handle that is no longer a human writes through NULL.
+                // Original bug (fixed below): a handle that is no longer a human wrote through NULL.
                 human* hp = vi_human_from_handle(vii->humans[i].handle);
-                hp->hflags.disallow_vehicle_exit = 0;
-                hp->hflags.limited_vehicle_exit = 0;
+                if (hp != NULL) { // Deviation (OpenRFG): null check
+                    hp->hflags.disallow_vehicle_exit = 0;
+                    hp->hflags.limited_vehicle_exit = 0;
+                }
                 vi_request_exit(vii, i, false);
             }
         }
@@ -5424,8 +5430,8 @@ bool vehicle_interaction_ragdoll_fall_in_seat(human* hp, vehicle* vp)
 // 0x00B68830 (:8518)
 void vehicle_interaction_highlight_entry_points(vehicle* vp, float radius)
 {
-    // Original bug kept: starts one past the last waypoint.
-    for (int i = vp->info->vi_info->num_waypoints; i >= 0; i--) {
+    // Original bug (fixed below): started one past the last waypoint.
+    for (int i = vp->info->vi_info->num_waypoints - 1; i >= 0; i--) { // Deviation (OpenRFG): from the last one
         const vehicle_interaction_waypoint& wp = vp->info->vi_info->waypoints[i];
         if (wp.node_type == VI_NODE_TYPE_ENTRY && wp.restrict_vertical_access == 0) {
             objective_highlight_ground_marker_add(vp->get_handle(), radius, wp.local_pos, false, false);
