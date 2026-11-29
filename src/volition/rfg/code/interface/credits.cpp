@@ -446,8 +446,10 @@ void credits_enter(game_state prev_state)
     Credits_req.size = file_size;
     Credits_req.offset = 0;
     Credits_req.dest = (unsigned char*)Credits_mempool->alloc(file_size + 1, 0);
-    // Original bug, kept: the buffer is cleared before it is tested.
-    memset(Credits_req.dest, 0, file_size + 1);
+    // Original bug (fixed below): the buffer was cleared before it was tested.
+    if (Credits_req.dest != nullptr) { // Deviation (OpenRFG): clear only a buffer we got
+        memset(Credits_req.dest, 0, file_size + 1);
+    }
     if (Credits_req.dest == nullptr)
     {
         keen::debug::nativePrintArgs("Failed to allocate necessary memory, I'm am going to die now ok?");

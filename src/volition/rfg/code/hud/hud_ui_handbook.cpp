@@ -655,8 +655,8 @@ void hud_ui_handbook_load_table_data()
         handbook_node* node = Handbook_node_pool.alloc(0);
         if (node == nullptr)
         {
-            // Original bug, kept: a full pool returns without closing the table.
-            return;
+            // Original bug (fixed below): a full pool returned without closing the table.
+            break; // Deviation (OpenRFG): leave the loop so the table is closed
         }
         if (hud_ui_handbook_parse_entry(entry, parent->name, node))
         {

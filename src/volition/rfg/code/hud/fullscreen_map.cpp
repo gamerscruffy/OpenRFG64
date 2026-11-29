@@ -2178,12 +2178,14 @@ static void fsm_process_data_item_highlight(bool exiting)
                 object_delivery_node* node = World.object_from_handle<object_delivery_node>(highlight.m_act_handle);
                 if (node != nullptr && node->get_delivery_def() != nullptr)
                 {
-                    // Original bug, kept: get_best_time's bool is not read, and when it does not write the time this is
-                    // the slot get_activity_rewards just wrote, the salvage.
-                    unsigned int best_time = (unsigned int)salvage;
-                    node->get_best_time(best_time);
+                    // Original bug (fixed below): get_best_time's bool was not read, and when it did not write the time
+                    // this was the slot get_activity_rewards just wrote, the salvage.
+                    unsigned int best_time = 0;
+                    const bool has_best_time = node->get_best_time(best_time);
                     const int par_time = node->get_delivery_def()->par_time;
-                    fsm_append_time_line(text, "ACT_GEXPRESS_RESULTS_BEST_TIME", best_time);
+                    if (has_best_time) { // Deviation (OpenRFG): no best time line without one
+                        fsm_append_time_line(text, "ACT_GEXPRESS_RESULTS_BEST_TIME", best_time);
+                    }
                     fsm_append_time_line(text, "ACT_GEXPRESS_RESULTS_PAR_TIME", (unsigned int)par_time);
                 }
             }
@@ -2283,7 +2285,11 @@ static void fsm_process_mission_info(unsigned int district_handle)
             const vint_variant_type types[4] = {VINT_PROP_TYPE_INT, VINT_PROP_TYPE_STRING, VINT_PROP_TYPE_BOOL, VINT_PROP_TYPE_BOOL};
             item->set_template(types, 4);
         }
-        // Original bug, kept: more than 6 missions in a district run off data_group_items, and a null item is not tested.
+        // Original bug (fixed below): more than 6 missions in a district ran off data_group_items, and a null item was not
+        // tested.
+        if (item == nullptr || Fs_info.num_data_group_items >= 6) { // Deviation (OpenRFG): bounded, null checked
+            continue;
+        }
         Fs_info.data_group_items[Fs_info.num_data_group_items] = item;
         Fs_info.num_data_group_items++;
         number++;

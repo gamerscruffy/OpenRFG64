@@ -2126,8 +2126,8 @@ void loading_screen_process_ui_data()
         const int overlay_index = Loading_screen_images[i].overlay_img_index;
         loading_screen_layout* layout = &Loading_image_data[Loading_screen_images[i].base_img_index];
         loading_screen_layout* overlay = nullptr;
-        // Original bug kept: the overlay index is bounded by the image count, not the overlay count.
-        if (overlay_index >= 0 && overlay_index < Loading_image_data.size())
+        // Original bug (fixed below): the overlay index was bounded by the image count, not the overlay count.
+        if (overlay_index >= 0 && overlay_index < Loading_image_overlay_data.size()) // Deviation (OpenRFG): the overlay count
         {
             overlay = &Loading_image_overlay_data[overlay_index];
         }

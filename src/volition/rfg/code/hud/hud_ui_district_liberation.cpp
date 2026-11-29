@@ -667,9 +667,10 @@ bool hud_ui_district_liberation_show(const int* update_idx_list, int num_idx, un
 // 0x008471A0 (:788)
 void hud_ui_district_liberation_level_shutdown()
 {
-    // Original bug, kept: In_liberation_screen stays set if a pending screen is dropped here, and only this screen's
-    // exit clears it, so hud_ui_district_liberation_screen_active answers true until another screen has run.
+    // Original bug (fixed below): In_liberation_screen stayed set if a pending screen was dropped here, and only this
+    // screen's exit cleared it, so hud_ui_district_liberation_screen_active answered true until another screen had run.
     Push_state = false;
+    In_liberation_screen = false; // Deviation (OpenRFG): nothing is showing after a level shutdown
 }
 
 // 0x008471B0 (:793)

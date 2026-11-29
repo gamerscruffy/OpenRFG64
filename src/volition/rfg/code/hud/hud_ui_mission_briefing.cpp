@@ -665,10 +665,14 @@ static void hud_ui_mission_briefing_add_mission_line_info(const char* mb_name, c
     {
         return;
     }
+    if (Mb_info.mission_line_infos.full())
+    {
+        return; // Deviation (OpenRFG): no slot left.
+    }
     const int index = Mb_info.mission_line_infos.size();
     farray<human_voice_persona*,150> personas;
     Mb_info.mission_line_infos.add(mission_briefing_line_info());
-    // Original bug, kept: with the 40 slots full, add reports an error and these write past the array.
+    // Original bug (fixed above): with the 40 slots full, add reported an error and these wrote past the array.
     mission_briefing_line_info& info = Mb_info.mission_line_infos[index];
     strncpy_safe(info.mission_name, mb_name, 0x40);
     strncpy_safe(info.mission_description, mb_desc, 0x40);
@@ -787,8 +791,10 @@ bool hud_ui_mission_briefing_init_lines(const char* tbl_file)
                 col.green = green;
                 col.blue = blue;
             }
-            // Original bug, kept: a line with no Line or Persona element reads through null.
-            lines.add(mission_briefing_line(start_frame, line_name->text, persona->text, pause, col));
+            // Original bug (fixed below): a line with no Line or Persona element read through null.
+            if (line_name != nullptr && persona != nullptr) { // Deviation (OpenRFG): skip such a line
+                lines.add(mission_briefing_line(start_frame, line_name->text, persona->text, pause, col));
+            }
         }
         int loop_frames = 0;
         value = xml_find(entry, cMission_briefing_loop_frames);

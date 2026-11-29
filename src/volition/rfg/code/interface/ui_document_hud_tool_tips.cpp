@@ -224,8 +224,8 @@ void tool_tips_queue_process(float dtime)
         const bool pause_ok = !game_is_paused() || flags.run_paused;
         const bool state_ok = (gameseq_get_pending_state() == GS_NONE && gameseq_get_state() == GS_GAMEPLAY) || flags.run_paused;
         const bool dialogue_ok = dialogue_manager_get_num_dialogues(DIALOGUE_PRIORITY_UNDEFINED) == 0 || Dialogue_just_finished != 0 || flags.run_paused || !flags.pause_game;
-        // Original bug kept: the player is not checked here.
-        const bool scope_ok = !player_is_scoped(pp) && !(pp->previous_zoom_state == PZS_SCOPE && camera_view_current_transition_time_left() != 0);
+        // Original bug (fixed below): the player was not checked here.
+        const bool scope_ok = pp != nullptr && !player_is_scoped(pp) && !(pp->previous_zoom_state == PZS_SCOPE && camera_view_current_transition_time_left() != 0);
         if (pause_ok && state_ok && dialogue_ok && scope_ok && instance->delay_before_displaying.elapsed() && (Utility_doc_handle == -1 || Message_box_info_set.msgbox_info_pool.get_count(0) == 0) && !human_is_dead(player_handle))
         {
             tool_tip_base_data* tip = instance->base_tool_tip;

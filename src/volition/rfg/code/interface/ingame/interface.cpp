@@ -583,7 +583,7 @@ void interface_render_mbox()
 
 // 0x00884960 (:2011)
 // Each known INT_ token in the text becomes its glyph.
-// Original bug kept: an unknown INT_ token is searched for again from the same place, for ever.
+// Original bug (fixed below): an unknown INT_ token was searched for again from the same place, for ever.
 void interface_replace_special_font(char* str)
 {
     char* search_from = str;
@@ -591,13 +591,17 @@ void interface_replace_special_font(char* str)
     while (token != nullptr)
     {
         const int length = (int)strlen(str);
+        search_from = token + 1; // Deviation (OpenRFG): an unknown token is passed over
         for (int i = 0; i < 15; i++)
         {
             if (strncmp(token, Special_font[i].name, Special_font[i].name_len) == 0)
             {
-                // Magic number: 1 KB of text after the token, unchecked.
+                // Magic number: 1 KB of text after the token, unchecked in rfg.exe.
                 char tail[1024];
                 const int tail_length = (int)strlen(token);
+                if (tail_length >= (int)sizeof(tail)) {
+                    break; // Deviation (OpenRFG): too long a tail to copy
+                }
                 strncpy_safe(tail, token, tail_length + 1);
                 str[length - tail_length] = '\0';
                 strncat(str, Special_font[i].text, 5);

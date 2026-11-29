@@ -114,9 +114,11 @@ void in_world_gps_register_path(path_info* gps_path)
             num_segments++;
         }
     }
-    // Original bug, kept: with no seam found this writes one element before the array, into the scratch pool's last
-    // allocation, and nothing below reads it.
-    segments[num_segments - 1].count = num_points - segments[num_segments - 1].start;
+    // Original bug (fixed below): with no seam found this wrote one element before the array, into the scratch pool's last
+    // allocation, and nothing below read it.
+    if (num_segments > 0) { // Deviation (OpenRFG): no write without a segment
+        segments[num_segments - 1].count = num_points - segments[num_segments - 1].start;
+    }
     int num_knots = 0;
     for (int j = 0; j < num_segments; j++)
     {
