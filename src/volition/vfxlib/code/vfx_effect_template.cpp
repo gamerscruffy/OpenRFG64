@@ -355,7 +355,7 @@ void vfx_effect_template::load_particle_material(rl_particle_material_data& mate
 
 // 0x00CB4EE0 (:353): one emitter object and one renderable per template emitter, the emit node lists, one filter object
 // per template filter.
-bool vfx_effect_template::init()
+__declspec(noinline) bool vfx_effect_template::init()  // OpenRFG64: rfgrt MinHook-detours it (not on a seam)
 {
     for (int i = 0; i < m_vfx_data_p->num_emitters; i++)
     {

@@ -15,6 +15,19 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(WARNING "OpenRFG: building 64-bit (experimental). Platform DLLs are replaced by stand-ins.")
     add_compile_definitions(OPENRFG_X64=1)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_SOURCE_DIR}/src/openrfg_x64.h>)
+    # Speed (OpenRFG64): RelWithDebInfo's /Ob1 inlines only what is marked inline; /Ob2 lets the compiler inline any
+    # small function, as Release does. Incremental linking pads every call through a jump thunk: off. /OPT stays at
+    # /DEBUG's default (NOREF, NOICF): the plugin looks functions up by name in the PDB, and folding identical bodies
+    # would make names ambiguous. Hooks on the game's seams run inline with their function; the two MinHook detours
+    # (vfx_effect_template::init, rl_particle_renderer::render) are __declspec(noinline). No /fp:fast: floats unchanged.
+    if(MSVC)
+        foreach(_lang C CXX)
+            string(REPLACE "/Ob1" "/Ob2" CMAKE_${_lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
+        foreach(_kind EXE SHARED MODULE)
+            string(REPLACE "/INCREMENTAL" "/INCREMENTAL:NO" CMAKE_${_kind}_LINKER_FLAGS_RELWITHDEBINFO "${CMAKE_${_kind}_LINKER_FLAGS_RELWITHDEBINFO}")
+        endforeach()
+    endif()
 else()
     set(OPENRFG_X64 OFF)
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_SOURCE_DIR}/src/openrfg_x64.h>)
