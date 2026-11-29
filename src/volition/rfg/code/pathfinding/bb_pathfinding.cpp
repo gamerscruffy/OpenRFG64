@@ -956,8 +956,11 @@ static void build_raw_path(path_node** path, const nav_cell* start_nav_cell, con
             if (crossed) {
                 continue;
             }
-            // Original bug kept: a bridge node with no linked bridge node goes on to read adjacent_cells[arrival_edge],
-            // past the array when the edge is 3 or more. Nothing here guards it in rfg.exe; such data would break it.
+            // Original bug (fixed below): a bridge node with no linked bridge node went on to read
+            // adjacent_cells[arrival_edge], past the array when the edge is 3 or more.
+        }
+        if (arrival_edge < 0 || arrival_edge >= 3) {
+            return; // Deviation (OpenRFG): no such edge, the walk ends here.
         }
         cell = (&cell->adjacent_cells[0] + arrival_edge)->to_pointer();
     }
@@ -2259,7 +2262,8 @@ static int create_compound_repulsors(compound_repulsor* compound_repulsors, huma
             num++;
         }
     }
-    // Merge those near enough that a human cannot pass between them. Original bug kept: nothing checks the 8 object limit.
+    // Merge those near enough that a human cannot pass between them. Original bug (fixed below): nothing checked the 8
+    // object limit. Deviation (OpenRFG): a merge that would pass 8 objects is not made.
     for (int i = 0; i < num - 1; i++) {
         compound_repulsor& first = compound_repulsors[i];
         for (int j = i + 1; j < num; j++) {
@@ -2277,7 +2281,7 @@ static int create_compound_repulsors(compound_repulsor* compound_repulsors, huma
                     }
                 }
             }
-            if (merge) {
+            if (merge && first.num_objects + second.num_objects <= 8) {
                 for (int b = 0; b < second.num_objects; b++) {
                     first.objects[first.num_objects++] = second.objects[b];
                 }
@@ -3390,9 +3394,12 @@ static path_node* rfg_pf_find_path_between_nodes_of_same_set(human* hp, const ve
                         path_node* first = bb_pf_get_free_path_node();
                         node = bb_pf_get_free_path_node();
                         if (first == nullptr || node == nullptr) {
-                            // Original bug kept: a second node without a first one is never handed back.
+                            // Original bug (fixed below): a second node without a first one was never handed back.
                             if (first != nullptr) {
                                 bb_pf_path_append(&path, first);
+                            }
+                            if (node != nullptr) {
+                                bb_pf_path_append(&path, node); // Deviation (OpenRFG): freed with the path below
                             }
                             bb_pf_free_path(&path);
                             return nullptr;

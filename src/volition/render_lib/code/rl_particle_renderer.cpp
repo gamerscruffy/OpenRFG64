@@ -537,9 +537,9 @@ void rl_particle_renderer::draw_particles(rl_renderer& renderer, bool is_iterati
         geometry_p = &m_drop;
         break;
     default:
-        // Original bug kept: the null geometry is dereferenced below.
+        // Original bug (fixed below): the null geometry was dereferenced below.
         keen::debug::nativePrintArgs("should never get here");
-        break;
+        return; // Deviation (OpenRFG): nothing to draw without a geometry
     }
     if (num_prims == 0)
     {

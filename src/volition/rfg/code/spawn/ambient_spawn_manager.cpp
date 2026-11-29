@@ -408,8 +408,8 @@ static int max_vehicle_count_base(const ambient_spawn_info* amb_spawn_info)
 {
     if (mission_is_active() && (unsigned int)Amb_veh_alert_level_lock < NUM_ALERT_LEVELS && (unsigned int)Amb_veh_density_level_lock < NUM_AMB_SPAWN_DENSITY)
     {
-        // Original bug: a mission's vehicle lock reads the NPC table (0x00B41131).
-        return MAX_AMBIENT_NPC_COUNT[Amb_veh_alert_level_lock][Amb_veh_density_level_lock];
+        // Original bug (fixed below): a mission's vehicle lock read the NPC table (0x00B41131).
+        return MAX_AMBIENT_VEHICLE_COUNT[Amb_veh_alert_level_lock][Amb_veh_density_level_lock]; // Deviation (OpenRFG): the vehicle table
     }
     const gfm_alert_levels alert = gsm_get_alert_level();
     if ((unsigned int)alert >= NUM_ALERT_LEVELS)
