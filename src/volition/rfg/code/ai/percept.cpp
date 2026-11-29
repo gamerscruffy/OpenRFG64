@@ -3141,11 +3141,15 @@ const human_melee_combat_move_data* ai_perception::get_melee_move_in_range(const
         }
     }
 
+    // Deviation (OpenRFG): rfg.exe reads through a null target below; none is in range here.
+    if (target == nullptr)
+    {
+        return nullptr;
+    }
     const human* target_human = nullptr;
     float xz_dist;
-    if (target == nullptr || target->get_obj_type() != OT_HUMAN)
+    if (target->get_obj_type() != OT_HUMAN)
     {
-        // Original bug kept: a null target is dereferenced here.
         vector local_pos = np->pos;
         vec_change_to_local_coords(local_pos, target->pos, target->orient);
         vector bmin, bmax;
@@ -4076,9 +4080,12 @@ void ai_perception::set_look_at_object(const object* obj, bool aim_at, float aim
     {
         aim_speed = aim_at ? 1.0f : 0.5f;
     }
-    if (obj == nullptr || obj->get_obj_type() != OT_HUMAN)
+    if (obj == nullptr) // Deviation (OpenRFG): rfg.exe reads through a null obj below; nothing to look at
     {
-        // Original bug kept: a null obj is dereferenced here.
+        return;
+    }
+    if (obj->get_obj_type() != OT_HUMAN)
+    {
         if (reset || np->look_at_handle != obj->get_handle())
         {
             human_set_look_at_target(np, obj->get_handle(), ZERO_VECTOR, aim_at, aim_speed);
@@ -4908,7 +4915,11 @@ ai_perception::shot_results ai_perception::analyze_shot_result(const object* tar
         return SHOT_RESULT_BAD_SHOT;
     }
 
-    // Original bug kept: target_obj is dereferenced with no check here.
+    // Deviation (OpenRFG): rfg.exe reads through a null target_obj here; with no target the shot is a bad one.
+    if (target_obj == nullptr)
+    {
+        return SHOT_RESULT_BAD_SHOT;
+    }
     vector bmin, bmax;
     target_obj->get_local_bbox(bmin, bmax);
     vector center;
@@ -5173,8 +5184,9 @@ void ai_perception::weapon_sound_heard(const human* attacker, const weapon_info*
                 const ai_belief* old_engage = belief_bins[AI_BELIEF_SHOULD_ENGAGE_ENEMY].beliefs;
                 if (update_or_add_belief(AI_BELIEF_SHOULD_ENGAGE_ENEMY, enemy, vec_dist_squared(np->pos, enemy->pos), 0, AI_BELIEF_UPDATE_OVERWRITE) != nullptr)
                 {
-                    // Original bug kept: it considers switching to the attacker (the player), not to the enemy.
-                    consider_switching_targets(attacker);
+                    // Deviation (OpenRFG): rfg.exe considers switching to the attacker (the player, an ally), not to the
+                    // enemy the player is shooting at, so the order to engage it rarely changed the target.
+                    consider_switching_targets(enemy);
                 }
                 if (old_engage == nullptr)
                 {

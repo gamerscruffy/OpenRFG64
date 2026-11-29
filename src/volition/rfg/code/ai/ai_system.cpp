@@ -141,7 +141,7 @@ static int Civilian_always_flee_edf_chance; // 0x01D65734
 static int Ai_edf_on_fire_panic_chance; // 0x01D65954
 static int Ai_gue_on_fire_panic_chance; // 0x01D65200
 static int Ai_civ_on_fire_panic_chance; // 0x01D6521C
-static int Ai_mar_on_fire_panic_chance;
+static int Ai_mar_on_fire_panic_chance = -1; // OpenRFG: -1 until the tweak table sets it (see npc persona setup)
 static int Ai_default_on_fire_panic_chance; // 0x01D6596C
 static int Ai_cycle_flee_behavior_flee_time; // 0x01D67DA4
 static int Ai_cycle_flee_behavior_hide_time; // 0x01D67754
@@ -709,7 +709,8 @@ void ai_system::create_persona()
         persona_flags.remote_charge_panic = true;
     }
 
-    // Original bug kept: Ai_mar_on_fire_panic_chance is a tweak nothing reads, marauders get the default chance.
+    // Deviation (OpenRFG): rfg.exe never reads Ai_mar_on_fire_panic_chance, so marauders got the default chance. Here
+    // they get their own when the tweak table has it (it stays -1 otherwise, and the default is used as before).
     unsigned int on_fire_chance;
     switch (np->current_team)
     {
@@ -721,6 +722,9 @@ void ai_system::create_persona()
         break;
     case HUMAN_TEAM_CIVILIAN:
         on_fire_chance = Ai_civ_on_fire_panic_chance;
+        break;
+    case HUMAN_TEAM_MARAUDER:
+        on_fire_chance = Ai_mar_on_fire_panic_chance >= 0 ? Ai_mar_on_fire_panic_chance : Ai_default_on_fire_panic_chance;
         break;
     default:
         on_fire_chance = Ai_default_on_fire_panic_chance;

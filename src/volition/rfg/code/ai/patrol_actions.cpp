@@ -531,16 +531,17 @@ vector pick_building_target_pos(rfg_mover* building)
         target.x = octant == 0 || octant == 1 || octant == 4 || octant == 5 ? fl_rand_range(bmin.x, 0.0f) : fl_rand_range(0.0f, bmax.x);
         target.y = octant < 4 ? fl_rand_range(bmin.y, 0.0f) : fl_rand_range(0.0f, bmax.y);
         target.z = octant == 0 || octant == 2 || octant == 4 || octant == 6 ? fl_rand_range(bmin.z, 0.0f) : fl_rand_range(0.0f, bmax.z);
-        // Original bug kept: the terrain is read at the box-local x and z, before the building's position is added.
-        float terrain_y = 0.0f;
-        havok_terrain_height(terrain_y, target.x, target.z, false, nullptr);
-        if (target.y < terrain_y)
-        {
-            target.y = terrain_y + 0.5f;
-        }
+        // Deviation (OpenRFG): rfg.exe reads the terrain at the box-local x and z and compares it with the local y, before
+        // the building's position is added, so the point could end up under the ground or high above it. Here the point
+        // is moved to the world first and lifted to 0.5 m over the terrain there when below it.
         target.y += building->pos.y;
         target.x += building->pos.x;
         target.z += building->pos.z;
+        float terrain_y = 0.0f;
+        if (havok_terrain_height(terrain_y, target.x, target.z, false, nullptr) && target.y < terrain_y)
+        {
+            target.y = terrain_y + 0.5f;
+        }
         return target;
     }
 
