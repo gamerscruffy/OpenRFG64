@@ -42,6 +42,9 @@ static const rl_star_catalog_star* const RL_star_catalog_star = (const rl_star_c
 static keen::RenderGeometry g_starFieldBillboardGeometry; // 0x01B69AD0
 bool RL_star_field_points = true; // 0x014FA611 (not read by render)
 bool RL_star_field_billboards = true; // 0x014FA612
+// OpenRFG: the stars' brightness over the game's (the ini's [graphics] star_brightness, game_options.cpp; 1 the game's).
+// The sky over Mars is always clouded and the stars are drawn under the clouds; brighter, they show through more.
+float RL_star_brightness = 1.0f;
 
 // :195
 // <rl_star_field::release> 0x004D1D90 (:195)
@@ -177,7 +180,8 @@ void rl_star_field::render(rl_renderer& renderer, rl_camera& camera)
     const float far_clip_distance = camera.get_far_clip() - 1.0f;
     const float draw_distance = far_clip_distance < 474.0f ? far_clip_distance : 474.0f;
     renderer.set_pixel_shader_constant(m_draw_distance_param.get_ref(), &draw_distance, 1);
-    renderer.set_pixel_shader_constant(m_star_strength_param.get_ref(), &m_star_strength, 1);
+    const float strength = m_star_strength * RL_star_brightness;  // OpenRFG: star_brightness
+    renderer.set_pixel_shader_constant(m_star_strength_param.get_ref(), &strength, 1);
     if (m_star_texture_handle != -1)
     {
         renderer.set_texture(m_star_diffuse_sampler.get_ref(), m_star_texture_handle);
