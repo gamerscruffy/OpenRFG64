@@ -42,6 +42,8 @@
 #include "volition/rfg/code/vehicle/vehicle_info.h"
 #include "volition/rfg/code/vehicle/vehicle_interaction.h"
 #include "volition/rfg/code/vehicle/vehicle_system.h"
+#include "volition/render_lib/code/rl_render_lib.h"
+#include "volition/render_lib/code/rl_screen_info.h"
 #include "volition/stream2/code/stream2.h"
 #include "volition/vlib/code/math/bbox.h"
 #include "volition/vlib/code/math/ix.h"
@@ -610,6 +612,51 @@ static bool asm_restrict_passenger_spawning()
     return (int)gsm_get_alert_level() >= 2 || mission_is_active() || !activity_none();
 }
 
+#ifdef OPENRFG_X64
+// OpenRFG: the cosine of the half-angle that counts as in front of the camera. update_region sets it each frame from the
+// camera's horizontal field of view plus a margin, so a turn of the camera does not show what spawned beside the view.
+static float Front_of_camera_dot = FRONT_OF_CAMERA_DOT;
+
+static void update_front_of_camera_dot()
+{
+    // Magic numbers: 20 degrees of margin, at least the original 45 degrees, at most 85 (something stays behind).
+    static const float DEG = 0.017453292f;
+    const rl_screen_info* screen_info = rl_render_lib::get_instance()->get_screen_info();
+    float aspect = screen_info != nullptr ? screen_info->get_aspect_ratio() : 1.7777778f;
+    if (!(aspect >= 1.0f && aspect <= 4.0f))
+    {
+        aspect = 1.7777778f;
+    }
+    float fov = Rfg_camera.real_fov;
+    if (!(fov > 1.0f && fov < 170.0f))
+    {
+        fov = 45.0f;
+    }
+    float half = atanf(tanf(fov * 0.5f * DEG) * aspect) + 20.0f * DEG;
+    half = half < 45.0f * DEG ? 45.0f * DEG : (half > 85.0f * DEG ? 85.0f * DEG : half);
+    Front_of_camera_dot = cosf(half);
+}
+#endif
+
+// rfg.exe: within 45 degrees of the camera's facing, in 3D. OpenRFG x64: since pedestrians and traffic spawn all around
+// the player there, the cone is the whole visible width plus a margin, measured flat, so a pitched camera or a node up a
+// slope does not drop out of it. In front of the camera the spawn ring starts at 60 m (100 m for traffic), else at 20 m.
+static bool in_front_of_camera(const matrix& camera_orient, const vector& to_camera)
+{
+#ifdef OPENRFG_X64
+    const float fx = camera_orient.fvec.x, fz = camera_orient.fvec.z;
+    const float flen = sqrtf(fx * fx + fz * fz);
+    const float plen = sqrtf(to_camera.x * to_camera.x + to_camera.z * to_camera.z);
+    if (flen < 0.1f || plen < 0.0001f)
+    {
+        return FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    }
+    return Front_of_camera_dot < (fx * to_camera.x + fz * to_camera.z) / (flen * plen);
+#else
+    return FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+#endif
+}
+
 // ---- player_bounding_region
 // 0x00B41BF0 (:4318)
 // Magic numbers: 20 m from the camera, and 60 m in front of it.
@@ -632,7 +679,7 @@ bool player_bounding_region::inside_min_radius_npc(const vector& point) const
     {
         return true;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (in_front && min_velocity_ped_spawn_distance < MIN_CAMERA_PED_SPAWN_DISTANCE)
     {
         return camera_dist < MIN_CAMERA_PED_SPAWN_DISTANCE;
@@ -672,7 +719,7 @@ bool player_bounding_region::inside_min_radius_vehicle(const vector& point) cons
     {
         return true;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (in_front && min_velocity_veh_spawn_distance < MIN_CAMERA_VEH_SPAWN_DISTANCE)
     {
         return camera_dist < MIN_CAMERA_VEH_SPAWN_DISTANCE;
@@ -711,7 +758,7 @@ bool player_bounding_region::outside_max_radius_npc(const vector& point) const
     {
         return false;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (in_front && min_velocity_ped_spawn_distance < MIN_CAMERA_PED_SPAWN_DISTANCE)
     {
         return MAX_CAMERA_PED_SPAWN_DISTANCE < camera_dist;
@@ -750,7 +797,7 @@ bool player_bounding_region::outside_max_radius_vehicle(const vector& point) con
     {
         return false;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (in_front && min_velocity_veh_spawn_distance < MIN_CAMERA_VEH_SPAWN_DISTANCE)
     {
         return MAX_CAMERA_VEH_SPAWN_DISTANCE < camera_dist;
@@ -789,7 +836,7 @@ bool player_bounding_region::in_spawn_region_npc(const vector& point) const
     {
         return false;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (!in_front || MIN_CAMERA_PED_SPAWN_DISTANCE <= min_velocity_ped_spawn_distance)
     {
         if (!ignore_move_direction)
@@ -831,7 +878,7 @@ bool player_bounding_region::in_spawn_region_vehicle(const vector& point) const
     {
         return false;
     }
-    const bool in_front = FRONT_OF_CAMERA_DOT < camera_orient.fvec * to_camera;
+    const bool in_front = in_front_of_camera(camera_orient, to_camera);
     if (!in_front || MIN_CAMERA_VEH_SPAWN_DISTANCE <= min_velocity_veh_spawn_distance)
     {
         if (!ignore_move_direction)
@@ -881,6 +928,9 @@ void player_bounding_region::update_region()
         camera_pos = Rfg_camera.real_pos;
         camera_orient = Rfg_camera.real_orient;
     }
+#ifdef OPENRFG_X64
+    update_front_of_camera_dot();
+#endif
     pp_pos = pp->pos;
     pp_move_direction = pp->velocity;
     pp_move_speed = pp_move_direction.mag_and_normalize_safe();
