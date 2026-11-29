@@ -445,6 +445,12 @@ void ai_system::despawn_me(bool fade)
     }
     else
     {
+        // OpenRFG (single player only): the vehicle's last occupant takes it along, or it stays empty on the road.
+        vehicle* vp = human_in_vehicle(np);
+        if (vp != nullptr && openrfg_despawn_empties_vehicle(vp, np, false))
+        {
+            vehicle_fade_out(vp, fade_time, true, false);
+        }
         np->fade_out_and_despawn(fade_time, false);
     }
 }

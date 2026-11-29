@@ -357,6 +357,59 @@ static void destroy_ambient_vehicle(vehicle* vp)
     }
 }
 
+// OpenRFG (single player only): the emergency despawns (too many NPCs) take NPCs out of vehicles one by one. rfg.exe
+// takes the vehicle only with an NPC it finds in the driver's seat, so a vehicle whose driver was already gone, or whose
+// driver the seat test missed, was left standing on the road with nobody in it. These helpers let those paths take the
+// vehicle with its last occupant.
+bool openrfg_is_vehicle_driver(const vehicle* vp, const npc* np)
+{
+    if (vehicle_passenger_get_seat(vp, np) == VSI_DRIVER)
+    {
+        return true;
+    }
+    return !Multiplayer && (vehicle_passenger_in_seat(vp, VSI_DRIVER) == np || human_is_driving(np));
+}
+
+bool openrfg_despawn_empties_vehicle(const vehicle* vp, const npc* leaving, bool without_ambient_passengers)
+{
+    if (Multiplayer || vp == nullptr || !vp->m_flags.ambient_spawn || vp->is_killed())
+    {
+        return false;
+    }
+    const player* pp = player_get_local_player();
+    if (pp != nullptr && (pp->vehicle_handle == vp->get_handle() || pp->last_vehicle_driven == vp->get_handle()))
+    {
+        return false;
+    }
+    // Magic number: a vehicle's eight interaction slots (as delete_vehicle_passengers).
+    for (int slot = 0; slot < 8; slot++)
+    {
+        const unsigned int handle = vp->vii.humans[slot].handle;
+        const human* hp = handle != 0xFFFFFFFF ? World.object_from_handle<human>(handle) : nullptr;
+        if (hp == nullptr || hp == leaving || hp->is_killed())
+        {
+            continue;
+        }
+        if (hp->get_sub_type() == OT_SUB_HUMAN_NPC)
+        {
+            const npc* other = (const npc*)hp;
+            if (other->npc_flags.despawn_after_fade)
+            {
+                continue;
+            }
+            if (without_ambient_passengers && other->npc_flags.ambient_spawn && !openrfg_is_vehicle_driver(vp, other))
+            {
+                continue;
+            }
+        }
+        return false;
+    }
+    void openrfg_fail_log(const char* tag, const char* format, ...); // crash_early.cpp
+    openrfg_fail_log("veh-empty-despawn", "ambient vehicle 0x%X at (%.0f, %.0f, %.0f) despawns with its last occupant (npcs %d)",
+        vp->get_handle(), vp->pos.x, vp->pos.y, vp->pos.z, World.get_num_objects<npc>());
+    return true;
+}
+
 // 0x00B419F0 (:2575)
 // LTCG: np in ESI.
 static void start_npc_despawn(npc* np)
@@ -1248,16 +1301,18 @@ static void do_frame_delete_in_vehicle(const player* pp, npc* np, vehicle* vp)
         return;
     }
     const human* driver = vehicle_passenger_in_seat(vp, VSI_DRIVER);
+    // OpenRFG (single player only): also the vehicle's last occupant takes the vehicle (openrfg_despawn_empties_vehicle).
+    const bool takes_vehicle = np == driver || openrfg_despawn_empties_vehicle(vp, np, false);
     if (vp->is_offscreen())
     {
-        if (np == driver || vehicle_get_num_passengers(vp) < 2)
+        if (takes_vehicle || vehicle_get_num_passengers(vp) < 2)
         {
             World.destroy_object(vp, false);
         }
         World.destroy_object(np, false);
         return;
     }
-    if (np == driver)
+    if (takes_vehicle)
     {
         vehicle_fade_out(vp, 1000, true, false);
     }
@@ -1452,12 +1507,21 @@ static int delete_vehicle_passengers(bool remove_on_screen)
             continue;
         }
         const bool offscreen = vp->is_offscreen();
+        // OpenRFG (single player only): with no driver left to keep, taking the passengers would leave the vehicle empty
+        // on the road, so it goes with them.
+        if (openrfg_despawn_empties_vehicle(vp, nullptr, true))
+        {
+            num_deleted += vehicle_get_num_passengers(vp);
+            destroy_ambient_vehicle(vp);
+            continue;
+        }
         // Magic number: a vehicle's eight interaction slots (rfg.exe steps 0x68 bytes up to 0x340).
         for (int seat = 0; seat < 8; seat++)
         {
             const unsigned int human_handle = vp->vii.humans[seat].handle;
             npc* np = human_handle != 0xFFFFFFFF ? World.object_from_handle<npc>(human_handle) : nullptr;
-            if (np == nullptr || !np->npc_flags.ambient_spawn || vehicle_passenger_get_seat(vp, np) == VSI_DRIVER)
+            // OpenRFG: openrfg_is_vehicle_driver is the seat test in multiplayer; single player also keeps the one driving.
+            if (np == nullptr || !np->npc_flags.ambient_spawn || openrfg_is_vehicle_driver(vp, np))
             {
                 continue;
             }
@@ -1553,7 +1617,8 @@ static void do_frame_despawn_npc_critical()
         }
         // OpenRFG: the seat is asked before the NPC goes. rfg.exe asked after, when it had left the vehicle and had no
         // seat, so the vehicle stayed with nobody in it: the empty civilian cars found standing on the roads.
-        const bool driver = vp != nullptr && vehicle_passenger_get_seat(vp, np) == VSI_DRIVER;
+        // OpenRFG (single player only): also the one driving, and the vehicle's last occupant, take the vehicle.
+        const bool driver = vp != nullptr && (openrfg_is_vehicle_driver(vp, np) || openrfg_despawn_empties_vehicle(vp, np, false));
         World.destroy_object(np, false);
         if (driver)
         {

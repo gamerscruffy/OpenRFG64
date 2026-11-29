@@ -2343,6 +2343,46 @@ static float unstuck_steering(const vehicle* vp)
     return vai.vai_flags.m_unstick_reverse ? -sign : sign;
 }
 
+// OpenRFG (single player only): rfg.exe backs a stuck vehicle up 3 m (2 s at most) and then follows the same path
+// again, so a vehicle pushed against a wall drives back into it. Here it backs up 6 m (3 s at most), and once it has
+// backed up, ai_vehicle_travel_to_a_point_do_frame drops its path so a new one is found from where it now is.
+static const int OPENRFG_UNSTUCK_REVERSE_MS = 3000;
+static const float OPENRFG_UNSTUCK_REVERSE_DIST_SQRD = 36.0f;
+static const int OPENRFG_UNSTUCK_REPATH_SLOTS = 64;
+static const int OPENRFG_UNSTUCK_REPATH_WINDOW_MS = 6000;
+struct openrfg_unstuck_repath
+{
+    unsigned int vehicle_handle;
+    timestamp since;
+};
+static openrfg_unstuck_repath Openrfg_unstuck_repaths[OPENRFG_UNSTUCK_REPATH_SLOTS];
+
+static void openrfg_mark_unstuck_repath(const vehicle* vp)
+{
+    if (Multiplayer)
+    {
+        return;
+    }
+    openrfg_unstuck_repath& slot = Openrfg_unstuck_repaths[(vp->get_handle() * 2654435761u >> 26) % OPENRFG_UNSTUCK_REPATH_SLOTS];
+    slot.vehicle_handle = vp->get_handle();
+    slot.since.set(0);
+}
+
+bool openrfg_vehicle_ai_take_unstuck_repath(const vehicle* vp)
+{
+    if (Multiplayer)
+    {
+        return false;
+    }
+    openrfg_unstuck_repath& slot = Openrfg_unstuck_repaths[(vp->get_handle() * 2654435761u >> 26) % OPENRFG_UNSTUCK_REPATH_SLOTS];
+    if (slot.vehicle_handle != vp->get_handle())
+    {
+        return false;
+    }
+    slot.vehicle_handle = 0xFFFFFFFF;
+    return slot.since.valid() && slot.since.time_since() < OPENRFG_UNSTUCK_REPATH_WINDOW_MS;
+}
+
 // 0x00BCDEF0 (:5496): only a ground vehicle, and only when it is streamed in.
 bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
 {
@@ -2361,6 +2401,7 @@ bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
         vai.stuck.stuck_clear_time.invalidate();
         vai.stuck.stuck_pos = vp->pos;
         vai.vai_flags.m_unstick_reverse = !automobile_moving_in_reverse(vp->get_handle());
+        openrfg_mark_unstuck_repath(vp); // OpenRFG: a new path once it has backed up (single player)
         if (!vai.stuck.extended_stuck_time.valid())
         {
             vai.stuck.extended_stuck_time.set(0);
@@ -2410,12 +2451,13 @@ bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
     {
         vai.stuck.stuck_clear_time.set(0);
         const unsigned int since = vai.stuck.stuck_active_time.time_since();
-        if (since < 2001)
+        // OpenRFG: 6 m and 3 s in single player (rfg.exe: 3 m, 2 s).
+        if (since < (Multiplayer ? 2001u : (unsigned int)OPENRFG_UNSTUCK_REVERSE_MS + 1u))
         {
             const float dist_sq = vec_dist_squared(vai.stuck.stuck_pos, vp->pos);
             const float stopping_dist = automobile_get_speed_squared(vp->get_handle()) / (vai.active_control_info.max_braking_decel * 2.0f);
             const float stopping_dist_sq = stopping_dist * stopping_dist;
-            if ((dist_sq >= stopping_dist_sq ? dist_sq : stopping_dist_sq) < 9.0f)
+            if ((dist_sq >= stopping_dist_sq ? dist_sq : stopping_dist_sq) < (Multiplayer ? 9.0f : OPENRFG_UNSTUCK_REVERSE_DIST_SQRD))
             {
                 automobile_set_brake_pedal_input(vai.vehicle_handle, 0.0f);
                 automobile_set_forward_or_reverse_accelerator(vai.vehicle_handle, vai.vai_flags.m_unstick_reverse ? -1.0f : 1.0f);
@@ -2424,7 +2466,7 @@ bool vehicle_ai_process_stuck(vehicle* vp, bool allow_enter_stuck)
                 return true;
             }
         }
-        if ((int)since > 3000)
+        if ((int)since > (Multiplayer ? 3000 : OPENRFG_UNSTUCK_REVERSE_MS + 1000))
         {
             vai.stuck.stuck_active_time.invalidate();
         }

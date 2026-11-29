@@ -1603,6 +1603,14 @@ ai_results ai_vehicle_travel_to_a_point_do_frame(npc* np, vehicle* vp, const vec
     {
         return AI_RESULT_IN_PROGRESS;
     }
+    // OpenRFG (single player only): backed up after being stuck, so the path is found again from here instead of
+    // driving the old one back into what stopped it. The next frame pathfinds (route empty, above).
+    if (!flying && openrfg_vehicle_ai_take_unstuck_repath(vp))
+    {
+        vehicle_ai_free_all_paths(vai);
+        vehicle_ai_flush_route(vai->route_info);
+        return AI_RESULT_IN_PROGRESS;
+    }
     vehicle_navmesh_common_follow_path(vp);
     return AI_RESULT_IN_PROGRESS;
 }
