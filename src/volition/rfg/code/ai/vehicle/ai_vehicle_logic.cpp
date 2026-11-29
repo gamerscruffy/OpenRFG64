@@ -46,6 +46,7 @@
 #include "volition/vlib/code/math/ix.h"
 #include "volition/vlib/code/math/rand.h"
 #include "volition/vlib/code/vlib_core/vlib_assert.h"
+#include "volition/rfg/code/multi/multi_core/include/multi.h"
 
 #include <math.h>
 
@@ -1228,6 +1229,22 @@ void ai_vehicle_override_speed(vehicle* vp, float speed)
             vehicle_ai_clear_speed_override(&vp->vai);
         }
     }
+}
+
+// OpenRFG (single player): fleeing drivers had no speed cap (pathfind state: up to 1000 m/s, braking only for bends)
+// and do not wait for obstacles, so they floored it into cars, walls and terrain. They keep a cap above the 9 m/s of
+// normal ambient traffic; an existing cap below both panic caps (a stop for the player, 0) is kept.
+void openrfg_ai_vehicle_cap_panic_speed(vehicle* vp, float cap)
+{
+    if (Multiplayer || vp == nullptr || vp->vai.vai_flags.m_jumping)
+    {
+        return;
+    }
+    if (vp->vai.vai_flags.m_override_speed && vp->vai.override_speed < OPENRFG_PANIC_SPEED_OFFROAD)
+    {
+        return;
+    }
+    vehicle_ai_set_speed_override(&vp->vai, cap);
 }
 
 // 0x005F42A0 (:1691)

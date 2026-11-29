@@ -2323,6 +2323,8 @@ ai_results flee_in_vehicle_action::do_action(npc* np) const
     {
         ai->action_substate = 0;
     }
+    // Deviation (OpenRFG): single player cap (substate 0 drives off the roads).
+    openrfg_ai_vehicle_cap_panic_speed(vp, ai->action_substate != 0 ? OPENRFG_PANIC_SPEED_ROAD : OPENRFG_PANIC_SPEED_OFFROAD);
     const ai_results result = ai_vehicle_travel_to_a_point_do_frame(np, vp, ai->desired_destination, 0xFFFFFFFFFFFFFFFFull, ai->action_substate != 0, 10.0f, true, false, false, true);
     if (result != AI_RESULT_SUCCESS)
     {
@@ -2461,6 +2463,8 @@ ai_results flee_in_vehicle_xtreme_action::do_action(npc* np) const
             vehicle_ai_set_speed_override(&vp->vai, 0.0f);
         }
     }
+    // Deviation (OpenRFG): single player cap (substate 0 drives off the roads).
+    openrfg_ai_vehicle_cap_panic_speed(vp, ai->action_substate != 0 ? OPENRFG_PANIC_SPEED_ROAD : OPENRFG_PANIC_SPEED_OFFROAD);
     const ai_results result = ai_vehicle_travel_to_a_point_do_frame(np, vp, ai->desired_destination, 0xFFFFFFFFFFFFFFFFull, ai->action_substate != 0, 10.0f, true, false, false, true);
     if (result != AI_RESULT_SUCCESS)
     {

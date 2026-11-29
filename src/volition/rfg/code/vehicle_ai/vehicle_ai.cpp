@@ -1478,16 +1478,20 @@ static void openrfg_probe_stalled_driver(vehicle* vp)
     {
         last_pf = (int)vp->vai.pf_failure_history[0].result;
     }
+    const bool waiting = vp->vai.ambient_wait_timer.valid() && !vp->vai.ambient_wait_timer.elapsed();
+    const object* wait_obj = vp->vai.ambient_wait_object != 0xFFFFFFFF ? World.object_from_handle(vp->vai.ambient_wait_object) : nullptr;
+    const char* wait_kind = wait_obj == nullptr ? "none" : (wait_obj->get_obj_type() == OT_HUMAN ? (object_is_player(wait_obj) ? "player" : "human") : (wait_obj->get_obj_type() == OT_VEHICLE ? "vehicle" : "other"));
     void openrfg_fail_log(const char* tag, const char* format, ...); // crash_early.cpp
     openrfg_fail_log("veh-stall",
         "vehicle 0x%X still %d ms at (%.0f, %.0f, %.0f) driver npc 0x%X ai=%s action=%s should_replan=%d locked=%d | "
-        "replan q %d/%d pathfind q %d/%d | vai state=%d target_speed=%.1f override=%.1f | ixc=%d pos %d/%d | road=%d offroad=%d ixc_ok=%d | last pf=%d",
+        "replan q %d/%d pathfind q %d/%d | vai state=%d target_speed=%.1f override=%.1f desired=%.1f | wait=%d on %s 0x%X | ixc=%d pos %d/%d | road=%d offroad=%d ixc_ok=%d | last pf=%d",
         handle, slot->still_since.time_since(), vp->pos.x, vp->pos.y, vp->pos.z, np->get_handle(),
         ai != nullptr ? "yes" : "NONE", action != nullptr ? action->get_name() : "(no plan)",
         ai != nullptr ? (int)ai->planner.openrfg_should_replan() : -1, ai != nullptr ? (int)ai->planner.openrfg_action_locked() : -1,
         Ai_replan_rate_limiter.openrfg_queue_pos(np), Ai_replan_rate_limiter.openrfg_queue_count(),
         Ai_pathfind_rate_limiter.openrfg_queue_pos(np), Ai_pathfind_rate_limiter.openrfg_queue_count(),
-        (int)vp->vai.get_state(), vp->vai.target_speed_to_goal, vp->vai.override_speed,
+        (int)vp->vai.get_state(), vp->vai.target_speed_to_goal, vp->vai.override_speed, vp->vai.steer_info.desired_vel,
+        (int)waiting, wait_kind, vp->vai.ambient_wait_object,
         in_ixc ? (int)vp->vai.active_intersection_controller : -1, ixc_index, ixc_size,
         (int)pflags.road_spline_path, (int)pflags.off_road, (int)pflags.ixc_can_control, last_pf);
 }
