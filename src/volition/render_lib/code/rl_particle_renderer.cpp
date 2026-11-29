@@ -1375,7 +1375,10 @@ void rl_particle_renderer::render(rl_renderer& renderer, const rl_camera& camera
     {
         const rl_color_float& c = instance_p->get_color_start();
         const float a = c.alpha < 0.0f ? 0.0f : c.alpha > 1.0f ? 1.0f : c.alpha;
-        const float k = instance_p->get_intensity_scale() * a * kCorona_light;
+        // (times its opacity, as the game draws it: a welder's corona switched off fades out by its opacity over a few
+        // seconds; without it, its light stayed whole and white, its colour being its texture's, until it was gone)
+        const float o = instance_p->get_opacity();
+        const float k = instance_p->get_intensity_scale() * a * (o < 0.0f ? 0.0f : o > 1.0f ? 1.0f : o) * kCorona_light;
         const vector& p = instance_p->get_position();
         const float position[3] = {p.x, p.y, p.z};
         const float color[3] = {c.red * c.red * k, c.green * c.green * k, c.blue * c.blue * k};
