@@ -46,9 +46,10 @@
 keen::FileSystem* g_pFileSystem; // 0x01CDBA14
 
 // OpenRFG64 load timing, on stream2's LOADTIME line: the compressed reads split into disk reads and inflating, for
-// the libdeflate path (entries of 256 KB and up) and the original zlib path. Counters only.
+// the libdeflate path (entries of 4 KB and up) and the original zlib path. Counters only.
 namespace {
-std::atomic<uint64_t> Kcf_fast_calls{0}, Kcf_fast_read_us{0}, Kcf_fast_inflate_us{0}, Kcf_fast_in{0};
+std::atomic<uint64_t> Kcf_fast_calls{0}, Kcf_fast_read_us{0}, Kcf_fast_inflate_us{0}, Kcf_fast_in{0}, Kcf_fast_scatter_us{0},
+    Kcf_fast_fallbacks{0};
 std::atomic<uint64_t> Kcf_slow_calls{0}, Kcf_slow_read_us{0}, Kcf_slow_inflate_us{0}, Kcf_slow_in{0}, Kcf_slow_out{0};
 void kcf_count_slow(long read_us, long inflate_us, unsigned int in, unsigned int out)
 {
@@ -66,6 +67,8 @@ void openrfg_cfile_io_reset()
     Kcf_fast_read_us = 0;
     Kcf_fast_inflate_us = 0;
     Kcf_fast_in = 0;
+    Kcf_fast_scatter_us = 0;
+    Kcf_fast_fallbacks = 0;
     Kcf_slow_calls = 0;
     Kcf_slow_read_us = 0;
     Kcf_slow_inflate_us = 0;
@@ -75,10 +78,12 @@ void openrfg_cfile_io_reset()
 
 void openrfg_cfile_io_report(char* text, size_t size)
 {
-    snprintf(text, size, "; of those, libdeflate path %llu entries (%.1f MB in): disk reads %.0f ms, inflating %.0f ms; "
+    snprintf(text, size, "; of those, libdeflate path %llu entries (%.1f MB in): disk reads %.0f ms, inflating %.0f ms "
+                         "(copying to the chain's buffers %.0f ms, %llu redone with zlib); "
                          "zlib path %llu entries (%.1f MB in, %.1f MB out): disk reads %.0f ms, inflating %.0f ms",
              (unsigned long long)Kcf_fast_calls.load(), Kcf_fast_in.load() / 1048576.0, Kcf_fast_read_us.load() / 1000.0,
-             Kcf_fast_inflate_us.load() / 1000.0, (unsigned long long)Kcf_slow_calls.load(), Kcf_slow_in.load() / 1048576.0,
+             Kcf_fast_inflate_us.load() / 1000.0, Kcf_fast_scatter_us.load() / 1000.0,
+             (unsigned long long)Kcf_fast_fallbacks.load(), (unsigned long long)Kcf_slow_calls.load(), Kcf_slow_in.load() / 1048576.0,
              Kcf_slow_out.load() / 1048576.0, Kcf_slow_read_us.load() / 1000.0, Kcf_slow_inflate_us.load() / 1000.0);
 }
 
@@ -204,7 +209,7 @@ static unsigned char* keen_fast_buf_get(keen_fast_buf& b, SIZE_T size)
 // Returns true when the read was handled (total_read holds the result, 0 on abort), false to use the original path.
 static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int total_compressed, unsigned int* num_bytes_to_read, unsigned int chain_count, cf_keen_open_file* cfp, uint64_t cur_file_pos, unsigned int& total_read_out)
 {
-    if (chain_count == 0 || total_compressed < 0x40000 || (cfp->m_flags & 8) != 0)
+    if (chain_count == 0 || total_compressed < 0x1000 || (cfp->m_flags & 8) != 0)
     {
         return false;
     }
@@ -299,6 +304,7 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
         {
             if (!direct)
             {
+                const auto t_scatter = std::chrono::steady_clock::now();
                 size_t off = 0;
                 for (unsigned int i = 0; i < chain_count && off < actual_out; ++i)
                 {
@@ -313,6 +319,7 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
                     }
                     off += n;
                 }
+                Kcf_fast_scatter_us += (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t_scatter).count();
             }
             total_read = (unsigned int)actual_out;
         }
@@ -320,6 +327,7 @@ static bool keen_cf_read_compressed_fast(unsigned char** dest_buf, unsigned int 
         {
             // libdeflate refused the stream (or the output did not fit): redo it with zlib from the buffered data.
             path = "zlib-fallback";
+            ++Kcf_fast_fallbacks;
             zlib_stream* decompressor = cf_alloc_decompressor();
             if (decompressor != nullptr)
             {
