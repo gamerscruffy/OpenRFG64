@@ -945,7 +945,7 @@ static void particle_emitter_add(rl_renderable_particles_instance* instance_p, r
     openrfg_backends_add_emitter(position, color, radius, 6.0f + radius * 4.0f, instance_p);
 }
 
-__declspec(noinline) void rl_particle_renderer::render(rl_renderer& renderer, const rl_camera& camera, rl_renderable_particles_instance* instance_p, const rl_particle_lighting_state& lighting_state, const bool is_distortion_pass)
+void rl_particle_renderer::render(rl_renderer& renderer, const rl_camera& camera, rl_renderable_particles_instance* instance_p, const rl_particle_lighting_state& lighting_state, const bool is_distortion_pass)
 {
     rl_renderable_particles* renderable_p = instance_p->get_renderable_particles();
     if (renderable_p == nullptr || renderable_p->get_material() == nullptr || renderable_p->get_color_correction_matrix() == nullptr)
